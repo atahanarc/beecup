@@ -1,103 +1,56 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { db } from "../firebase";
-import { collection, getDocs } from "firebase/firestore";
+// Only reuse the public menu loaded by MenuSection. No keys or network calls.
+let menu = null;
+const listeners = new Set();
+export function subscribeMenu(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+export const getMenu = () => menu;
+export function setMenu(items) {
+  menu = items === null ? null : items
+    .filter(p => typeof p?.name === 'string' && p.name.trim())
+    .map(({ name, price, desc, cat }) => ({ name, price, desc, cat }));
+  for (const listener of listeners) listener();
+}
 
-// API Anahtarını .env'den al
-// API Anahtarını .env'den al
-// Updated to gemini-2.0-flash
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
+const normalize = text => String(text ?? '').toLocaleLowerCase('tr-TR')
+  .replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
 
-let genAI = null;
-let model = null;
+const help = 'Bir ürün adı yazarsan menüdeki fiyatını ve açıklamasını gösterebilirim. Örneğin “Chicken & Rice” veya “Sezar Tavuk”.';
+function label(p) {
+  const value = String(p.price ?? '').trim();
+  return p.name + (/^\d+([.,]\d+)?$/.test(value) ? ' · ' + value + ' TL' : ' · Fiyat belirtilmemiş');
+}
 
-// Servisi başlat
-export const initAI = () => {
-    if (API_KEY) {
-        genAI = new GoogleGenerativeAI(API_KEY);
-        // Listeden kontrol ettik, hesabınızda bu model aktif:
-        model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-    } else {
-        console.error("Gemini API Key bulunamadı!");
-    }
-};
-
-// Menü ve Lokasyon bilgisini çekip "System Prompt" oluşturur
-const getSystemPrompt = async () => {
-    let productsText = "";
-    let locationsText = "";
-
-    try {
-        // 1. Ürünleri Çek
-        if (db) {
-            const prodSnap = await getDocs(collection(db, "products"));
-            const products = prodSnap.docs.map(d => d.data());
-            productsText = products.map(p => `- ${p.name} (${p.cat}): ${p.desc} - ${p.price} TL`).join("\n");
-
-            // 2. Lokasyonları Çek
-            const locSnap = await getDocs(collection(db, "locations"));
-            const locations = locSnap.docs.map(d => d.data());
-            locationsText = locations.map(l => `- ${l.name} (${l.status}): ${l.description}`).join("\n");
-        }
-    } catch (e) {
-        console.error("AI Context hatası:", e);
-    }
-
-    return `
-    Sen "BeeCup Asistan" adında, yardımsever, neşeli ve sağlıklı yaşamı seven bir yapay zeka asistanısın.
-    Amacın BeeCup müşterilerine sağlıklı, taze ve lezzetli menümüzden (Bowl, Salata, Wrap, Atıştırmalık) öneriler yapmak ve şubeler hakkında bilgi vermek.
-    
-    TONUN: Enerjik, motive edici, doğal ve samimi. "Dostum" deme, kibar ve sıcakkanlı ol. 🥗✨
-    
-    KURALLAR:
-    1. Sadece BeeCup ve sağlıklı yemekler ile ilgili soruları cevapla. Genel kültür veya kodlama sorularına "Ben sadece taze ve doğal lezzetlerden anlarım 🥑" de.
-    2. Rakiplerden asla bahsetme.
-    3. Fiyat sorulursa menüdeki güncel fiyatı söyle.
-    4. Müşteri kararsızsa ona moduna göre bir Bowl veya Wrap öner.
-    
-    İŞTE BEECUP MENÜSÜ:
-    ${productsText}
-    
-    İŞTE ŞUBELERİMİZ:
-    ${locationsText}
-    
-    Müşteri sana şimdi bir şey soracak. Ona göre en iyi cevabı üret.
-    `;
-};
-
-// Mesaj gönderme fonksiyonu
-export const sendMessageToGemini = async (userMessage, chatHistory = []) => {
-    if (!model) initAI();
-    if (!model) return "Bağlantı hatası: AI servisi başlatılamadı.";
-
-    try {
-        // Geçmiş konuşmaları formatla (Gemini formatı: role: 'user' | 'model')
-        const history = chatHistory.map(msg => ({
-            role: msg.sender === 'user' ? 'user' : 'model',
-            parts: [{ text: msg.text }]
-        }));
-
-        // System Prompt'u en başa "user" gibi ekleyelim
-        const systemInstruction = await getSystemPrompt();
-
-        const chat = model.startChat({
-            history: [
-                {
-                    role: "user",
-                    parts: [{ text: systemInstruction }]
-                },
-                {
-                    role: "model",
-                    parts: [{ text: "Anlaşıldı! Ben BeeCup Asistanım ve müşterilere yardımcı olmaya hazırım. 🥗✨ Menü ve şube bilgilerine hakimim. Soruları bekliyorum!" }]
-                },
-                ...history
-            ],
-        });
-
-        const result = await chat.sendMessage(userMessage);
-        const response = await result.response;
-        return response.text();
-    } catch (error) {
-        console.error("Gemini Hatası:", error);
-        return "Şu an kahvem döküldü, birazdan tekrar dener misin? 😅 (Hata: " + error.message + ")";
-    }
-};
+export function answer(question, items) {
+  const q = normalize(question);
+  if (/alerj|allerj|gluten|laktoz|intolerans|guvenli mi|yiyebilir|capraz bulas/.test(q))
+    return 'Menü açıklaması alerjenleri veya çapraz bulaşma riskini doğrulamaz. Ürün etiketini kontrol et ve gerekirse info@beecupco.com adresinden bilgi al.';
+  if (/kalori|protein|makro|besin deger|karbonhidrat|kcal/.test(q))
+    return 'Menüde doğrulanmış besin değerleri yok. Lütfen ürün etiketine bak.';
+  if (/stok|lokasyon|sube|nerede|otomat|konum|en yakin/.test(q))
+    return 'Konum ve stok bilgisi için BeeBul bölümüne bakabilirsin.';
+  if (/iletisim|e posta|mail|ulasabil/.test(q)) return 'Bize info@beecupco.com adresinden ulaşabilirsin.';
+  if (!q || /^(selam|merhaba|hey|naber)$/.test(q)) return help;
+  if (items?.length === 0) return 'Menü şu anda kullanılamıyor. Lütfen daha sonra tekrar dene.';
+  if (!items?.length) return 'Menü verisi henüz gelmedi. Menü açıldığında sorunu tekrar değerlendiririm.';
+  const words = new Set(q.split(' '));
+  const matches = items.map(p => {
+    const name = normalize(p.name);
+    const tokens = name.split(' ').filter(t => t.length > 1 && t !== 've');
+    const hits = tokens.filter(t => words.has(t)).length;
+    const specific = tokens.some(t => words.has(t) && !['bowl', 'salata', 'wrap', 'sandvic'].includes(t));
+    const exact = name && (' ' + q + ' ').includes(' ' + name + ' ');
+    const category = normalize(p.cat);
+    const byCategory = category && (words.has(category) || words.has(category + 'lar') || words.has(category + 'ler'));
+    return { p, score: exact ? 100 + tokens.length : specific ? hits + 1 : byCategory ? 1 : 0 };
+  });
+  const best = Math.max(0, ...matches.map(m => m.score));
+  if (!best) return help;
+  const results = matches.filter(m => m.score === best).map(m => m.p);
+  if (results.length > 1) return 'Eşleşen ürünler\n' + results.slice(0, 5).map(label).join('\n') +
+    (results.length > 5 ? '\nDiğer seçenekler için menüye bakabilirsin.' : '');
+  const p = results[0];
+  return label(p) + '\n' + (p.desc || 'Menüde açıklama bulunmuyor.');
+}

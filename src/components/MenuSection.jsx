@@ -4,6 +4,8 @@ import { collection, getDocs, query } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useStoreLocation } from '../context/LocationContext';
 
+import { setMenu } from '../services/aiService';
+
 const MenuSection = ({ onProductSelect }) => {
   const { inventory, activeLocation } = useStoreLocation();
   const [products, setProducts] = useState([]);
@@ -12,8 +14,10 @@ const MenuSection = ({ onProductSelect }) => {
   const [activeCat, setActiveCat] = useState("Çok Sevilenler");
 
   useEffect(() => {
+    let active = true;
     const fetchProducts = async () => {
       if (!db) {
+        setMenu([]);
         setError("Veritabanı bağlantısı yok.");
         setLoading(false);
         return;
@@ -21,16 +25,22 @@ const MenuSection = ({ onProductSelect }) => {
       try {
         const q = query(collection(db, "products"));
         const querySnapshot = await getDocs(q);
+        if (!active) return;
         const productsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         setProducts(productsData);
+        setMenu(productsData);
       } catch (err) {
+        if (!active) return;
+        setMenu([]);
         console.error(err);
         setError("Ürünler yüklenemedi.");
       } finally {
         setLoading(false);
       }
     };
+    setMenu(null);
     fetchProducts();
+    return () => { active = false; };
   }, []);
 
   const categories = [

@@ -1,16 +1,17 @@
 
-import React, { useState, useRef, useEffect } from 'react';
-import { MessageCircle, X, Send, Loader2, Sparkles } from 'lucide-react';
+import React, { useState, useRef, useEffect, useSyncExternalStore } from 'react';
+import { MessageCircle, X, Send, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { sendMessageToGemini } from '../services/aiService';
+import { Link } from 'react-router-dom';
+import { answer, getMenu, subscribeMenu } from '../services/aiService';
 
 const ChatWidget = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState([
-        { id: 1, text: "Selam! 👋 Ben BeeCup Asistan. Sana nasıl yardımcı olabilirim? ", sender: 'bot' }
+        { id: 1, text: "Selam! 👋 Fiyat ve içerik için bir ürün adı yazabilirsin.", sender: 'bot' }
     ]);
     const [input, setInput] = useState("");
-    const [loading, setLoading] = useState(false);
+    const menu = useSyncExternalStore(subscribeMenu, getMenu);
     const messagesEndRef = useRef(null);
 
     const scrollToBottom = () => {
@@ -19,22 +20,16 @@ const ChatWidget = () => {
 
     useEffect(() => {
         scrollToBottom();
-    }, [messages, isOpen]);
+    }, [messages, isOpen, menu]);
 
-    const handleSend = async () => {
-        if (!input.trim()) return;
-
-        const userMsg = { id: Date.now(), text: input, sender: 'user' };
-        setMessages(prev => [...prev, userMsg]);
+    const handleSend = () => {
+        const question = input.trim();
+        if (!question) return;
+        setMessages(prev => [...prev.slice(-38),
+            { id: Date.now(), text: question, sender: 'user' },
+            { id: Date.now() + 1, question, sender: 'bot' }
+        ]);
         setInput("");
-        setLoading(true);
-
-        // AI Cevabı
-        const botResponseText = await sendMessageToGemini(input, messages);
-
-        const botMsg = { id: Date.now() + 1, text: botResponseText, sender: 'bot' };
-        setMessages(prev => [...prev, botMsg]);
-        setLoading(false);
     };
 
     return (
@@ -46,7 +41,7 @@ const ChatWidget = () => {
                         initial={{ opacity: 0, y: 20, scale: 0.9 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 20, scale: 0.9 }}
-                        className="bg-white w-[350px] h-[500px] rounded-2xl shadow-2xl flex flex-col overflow-hidden mb-4 border border-gray-100"
+                        className="bg-white w-[350px] max-w-[85vw] h-[500px] max-h-[80dvh] rounded-2xl shadow-2xl flex flex-col overflow-hidden mb-4 border border-gray-100"
                     >
                         {/* HEADER */}
                         <div className="bg-[#132A13] p-4 flex justify-between items-center text-white">
@@ -57,7 +52,7 @@ const ChatWidget = () => {
                                 <div>
                                     <h3 className="font-bold text-sm">BeeCup Asistan</h3>
                                     <p className="text-[10px] text-gray-300 flex items-center gap-1">
-                                        <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span> Çevrimiçi
+                                        Menü rehberi
                                     </p>
                                 </div>
                             </div>
@@ -70,21 +65,18 @@ const ChatWidget = () => {
                         <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
                             {messages.map((msg) => (
                                 <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                                    <div className={`max-w-[80%] p-3 text-sm rounded-2xl ${msg.sender === 'user'
+                                    <div className={`whitespace-pre-line break-words max-w-[80%] p-3 text-sm rounded-2xl ${msg.sender === 'user'
                                         ? 'bg-[#4F772D] text-white rounded-tr-none'
                                         : 'bg-white text-gray-700 shadow-sm border border-gray-100 rounded-tl-none'
                                         }`}>
-                                        {msg.text}
+                                        {msg.question ? answer(msg.question, menu) : msg.text}
                                     </div>
                                 </div>
                             ))}
-                            {loading && (
-                                <div className="flex justify-start">
-                                    <div className="bg-white p-3 rounded-2xl shadow-sm border border-gray-100 rounded-tl-none flex items-center gap-2">
-                                        <Loader2 size={16} className="animate-spin text-[#4F772D]" />
-                                        <span className="text-xs text-gray-400">Yazıyor...</span>
-                                    </div>
-                                </div>
+                            {menu === null && (
+                                <Link to="/menu" className="block text-sm underline text-green-900">
+                                    Menüyü aç ve fiyatları yükle
+                                </Link>
                             )}
                             <div ref={messagesEndRef} />
                         </div>
@@ -96,15 +88,15 @@ const ChatWidget = () => {
                                 className="flex gap-2"
                             >
                                 <input
-                                    type="text"
+                                    type="text" maxLength={300}
                                     value={input}
                                     onChange={(e) => setInput(e.target.value)}
-                                    placeholder="Bir şeyler sor..."
+                                    placeholder="Ürün adı veya kategori..."
                                     className="flex-1 bg-gray-100 border-none rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-[#4F772D]/20 outline-none text-gray-700"
                                 />
                                 <button
                                     type="submit"
-                                    disabled={!input || loading}
+                                    disabled={!input.trim()}
                                     className="bg-[#132A13] text-white p-2 rounded-xl hover:bg-[#4F772D] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <Send size={18} />
