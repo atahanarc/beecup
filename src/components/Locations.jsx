@@ -4,12 +4,15 @@ import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import StoreMap from './StoreMap';
 import StockList from './StockList';
-import { useAppContext } from '../context/AppContext';
+import { buildPlans, searchKey } from '../services/venuePlans';
+import { CONFIG, useAppContext } from '../context/AppContext';
 import { AnimatePresence } from 'framer-motion';
 import ProductDetailModal from './ProductDetailModal';
 
 const Locations = ({ showFooterPromos = false }) => {
-    const { setIsFeedbackModalOpen } = useAppContext();
+    const { setIsFeedbackModalOpen, user } = useAppContext();
+    const owner = Boolean(user?.email && user.email === CONFIG.adminEmail);
+    const live = import.meta.env.VITE_BEEBUL_LIVE === 'true';
     const [locations, setLocations] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedLocation, setSelectedLocation] = useState(null); // Haritada odaklanılan
@@ -44,6 +47,11 @@ const Locations = ({ showFooterPromos = false }) => {
                     ...d.data(),
                     category: d.data().cat || "Diğer" // StockList 'category' bekliyor
                 }));
+
+                if (!live) {
+                    setLocations(buildPlans(productsList));
+                    return;
+                }
 
                 // 2. Lokasyonları Çek
                 const snapshot = await getDocs(collection(db, "locations"));
@@ -89,10 +97,8 @@ const Locations = ({ showFooterPromos = false }) => {
     // Listeyi Filtrele
     const filteredLocations = locations.filter(loc => {
         const districtMatch = filterDistrict === "Tümü" || loc.district === filterDistrict;
-        const searchMatch = !searchTerm ||
-            loc.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (loc.city && loc.city.toLowerCase().includes(searchTerm.toLowerCase())) ||
-            (loc.district && loc.district.toLowerCase().includes(searchTerm.toLowerCase()));
+        const searchMatch = [loc.name, loc.city, loc.district, loc.description]
+            .some(field => searchKey(field).includes(searchKey(searchTerm)));
         return districtMatch && searchMatch;
     });
 
@@ -111,8 +117,7 @@ const Locations = ({ showFooterPromos = false }) => {
                 {/* BAŞLIK VE FİLTRELER (RENKLİ PANEL) */}
                 <div className="bg-[#4F772D] rounded-2xl p-6 md:p-8 mb-8 shadow-lg">
                     <div className="mb-6">
-                        <h2 className="text-3xl font-bold text-white mb-1">BeeBul Noktaları</h2>
-                        <p className="text-[#ECF39E] text-sm font-medium opacity-90">Konumlar ve stoklar örnek amaçlıdır. Satış henüz başlamadı.</p>
+                        <h2 className="text-3xl font-bold text-white mb-1">{live || owner ? 'BeeBul Noktaları' : 'BeeBul · İstanbul'}</h2>
                     </div>
 
                     <div className="flex flex-col md:flex-row gap-4 w-full">
@@ -120,9 +125,9 @@ const Locations = ({ showFooterPromos = false }) => {
                         <div className="relative flex-grow md:max-w-md">
                             <input
                                 type="text"
-                                placeholder="Şube adı, il veya ilçe ara..."
+                                placeholder="Konum veya ilçe ara..."
                                 value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
+                                onChange={(e) => { setSearchTerm(e.target.value); setSelectedLocation(null); }}
                                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border-0 text-gray-700 font-bold focus:ring-2 focus:ring-[#ECF39E] bg-white text-sm outline-none shadow-sm placeholder:font-medium"
                             />
                             <Search className="absolute left-3 top-2.5 text-gray-400" size={20} />
@@ -133,7 +138,7 @@ const Locations = ({ showFooterPromos = false }) => {
 
                             <select
                                 value={filterDistrict}
-                                onChange={(e) => setFilterDistrict(e.target.value)}
+                                onChange={(e) => { setFilterDistrict(e.target.value); setSelectedLocation(null); }}
                                 className="px-5 py-2.5 rounded-xl border-0 text-sm font-bold text-[#4F772D] focus:ring-2 focus:ring-[#ECF39E] bg-white cursor-pointer shadow-sm min-w-[120px] outline-none"
                             >
                                 {uniqueDistricts.map(d => <option key={d} value={d}>{d === "Tümü" ? "Tüm İlçeler" : d}</option>)}
@@ -166,18 +171,20 @@ const Locations = ({ showFooterPromos = false }) => {
                                                 <div className="bg-[#F7F9F4] p-2.5 rounded-full text-[#132A13] group-hover:bg-[#4F772D] group-hover:text-white transition-colors">
                                                     <MapPin size={20} />
                                                 </div>
-                                                <div className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${loc.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                {(live || owner) && (<div className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${loc.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                                                     {loc.status === 'active' ? 'Aktif' : 'Bakımda'}
-                                                </div>
+                                                </div>)}
                                             </div>
                                             <div className="flex items-baseline gap-2 mb-1 flex-wrap">
-                                                <h3 className="font-bold text-lg text-[#132A13] line-clamp-1">{loc.name}</h3>
+                                                <h3 className="font-bold text-lg text-[#132A13]">{loc.name}</h3>
                                                 {(loc.city || loc.district) && <span className="text-xs text-gray-400 font-medium">{loc.city}{loc.district ? ` / ${loc.district}` : ''}</span>}
                                             </div>
                                             <p className="text-xs text-gray-500 mb-2 line-clamp-2">{loc.description}</p>
 
                                             {selectedLocation?.id === loc.id ? (
-                                                <StockList inventory={loc.inventory} locationName={loc.name} onProductClick={setViewProduct} />
+                                                <StockList menuOnly={!live && !owner} inventory={loc.inventory} locationName={loc.name} onProductClick={setViewProduct} />
+                                            ) : !live && !owner ? (
+                                                <p className="pt-3 border-t text-sm font-bold text-[#4F772D]">Menüyü incele</p>
                                             ) : loc.stockStatus && (
                                                 <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
                                                     <div className={`w-2 h-2 rounded-full ${loc.stockStatus === 'Dolu' ? 'bg-green-500' : 'bg-orange-500'}`}></div>
@@ -197,6 +204,7 @@ const Locations = ({ showFooterPromos = false }) => {
                             <StoreMap
                                 locations={filteredLocations}
                                 focusedLocation={selectedLocation}
+                                menuOnly={!live && !owner}
                                 onMarkerClick={setSelectedLocation}
                             />
                         </div>

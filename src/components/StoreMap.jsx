@@ -13,7 +13,7 @@ const defaultCenter = {
     lng: 28.9784
 };
 
-const StoreMap = ({ locations, focusedLocation, onMarkerClick }) => {
+const StoreMap = ({ locations, focusedLocation, onMarkerClick, menuOnly = false }) => {
     const { isLoaded } = useJsApiLoader({
         id: 'google-map-script',
         googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY
@@ -123,11 +123,12 @@ const StoreMap = ({ locations, focusedLocation, onMarkerClick }) => {
                                     <h3 className="font-bold text-[#132A13] text-lg leading-tight">{focusedLocation.name}</h3>
                                     <p className="text-xs text-gray-400 mt-0.5">{focusedLocation.city || 'İstanbul'}</p>
                                 </div>
-                                <div className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${focusedLocation.status === 'active' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+                                {!menuOnly && (<div className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${focusedLocation.status === 'active' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
                                     {focusedLocation.status === 'active' ? 'Açık' : 'Kapalı'}
-                                </div>
+                                </div>)}
                             </div>
 
+                            {menuOnly ? <p className="text-sm text-gray-600">{focusedLocation.description}</p> : <>
                             {/* Detaylar */}
                             <div className="space-y-2 mb-3">
                                 <div className="flex items-center gap-2 text-xs text-gray-600">
@@ -152,6 +153,7 @@ const StoreMap = ({ locations, focusedLocation, onMarkerClick }) => {
                                 <Navigation size={14} className="fill-current" />
                                 Yol Tarifi Al
                             </a>
+                            </>}
                         </div>
                     </InfoWindowF>
                 )}

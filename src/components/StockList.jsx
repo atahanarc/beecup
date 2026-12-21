@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Package } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const StockList = ({ inventory, locationName, onProductClick }) => {
+const StockList = ({ inventory, locationName, onProductClick, menuOnly = false }) => {
     const [selectedCategory, setSelectedCategory] = useState("Tümü");
 
     // Otomatikteki mevcut kategorileri bul
@@ -35,7 +35,7 @@ const StockList = ({ inventory, locationName, onProductClick }) => {
                 {/* Header */}
                 <div className="bg-[#132A13] px-4 py-3 flex items-center justify-between">
                     <h4 className="flex items-center gap-2 text-xs font-bold text-[#ECF39E] uppercase tracking-wider">
-                        <Package size={14} /> {locationName ? `${locationName} Stok` : 'Menü Stok'}
+                        <Package size={14} /> {menuOnly ? "BeeCup Menü" : locationName ? `${locationName} Stok` : 'Menü Stok'}
                     </h4>
                     <span className="text-[10px] text-white/70 font-medium">
                         {inventory.length} Ürün
@@ -100,10 +100,10 @@ const StockList = ({ inventory, locationName, onProductClick }) => {
 
                                         <div className="flex items-end justify-between mt-1">
                                             <div className={`text-[10px] font-bold ${statusColor} bg-white/80 px-1.5 py-0.5 rounded shadow-sm border border-black/5`}>
-                                                {item.count === 0 ? "Tükendi" : `${item.count} Adet`}
+                                                {menuOnly ? (item.price != null ? item.price + ' TL' : item.category) : item.count === 0 ? "Tükendi" : `${item.count} Adet`}
                                             </div>
                                             {/* Durum İkonu */}
-                                            {item.count > 0 ? (
+                                            {menuOnly ? null : item.count > 0 ? (
                                                 <div className={`w-1.5 h-1.5 rounded-full ${item.count < 3 ? 'bg-orange-500' : 'bg-green-500'}`}></div>
                                             ) : (
                                                 <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div>
