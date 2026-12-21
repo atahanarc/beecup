@@ -5,9 +5,10 @@ import { productImage, imageError } from '../services/productImage';
 export default function StockList({inventory=[], locationName, menuOnly=false, onProductClick}) {
   const [category, setCategory] = useState('Tümü');
   const items = inventory.filter(i=>menuOnly || i.count > 0);
-  const categories = ['Tümü', ...new Set(items.map(i=>i.category || i.cat).filter(Boolean))];
+  const group = i => (i.category || i.cat) === "Wrapaaa" ? "Wrap" : (i.category || i.cat);
+  const categories = ['Tümü', ...new Set(items.map(group).filter(Boolean))];
   const selected = categories.includes(category) ? category : 'Tümü';
-  const visible = items.filter(i=>selected === 'Tümü' || (i.category || i.cat) === selected);
+  const visible = items.filter(i=>selected === 'Tümü' || group(i) === selected);
   return <section onClick={e=>e.stopPropagation()} aria-label={locationName + ' menüsü'} className="mt-4 border-t pt-3 cursor-default">
     <div className="flex flex-wrap gap-2 mb-3">
       {categories.map(c=><button key={c} aria-pressed={c===selected} onClick={()=>setCategory(c)}
@@ -30,3 +31,4 @@ export default function StockList({inventory=[], locationName, menuOnly=false, o
     </div>
   </section>;
 }
+

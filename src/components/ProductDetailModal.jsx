@@ -46,7 +46,7 @@ export default function ProductDetailModal({product, onClose}) {
           <p className="text-[#4F772D] text-sm font-bold">{product.cat}</p>
           <h2 id="bc-product" className="font-serif font-bold text-2xl md:text-3xl leading-tight my-2">{product.name}</h2>
           <p className="text-xl font-bold mb-5">₺{product.price}</p>
-          <Panel title="İçindekiler" open>{ingredients || product.desc || 'İçerik bilgisi henüz eklenmedi.'}</Panel>
+          <Panel title="İçindekiler" open>{typeof ingredients === 'string' && ingredients.includes('•') ? <ul className="list-disc pl-5 space-y-1">{ingredients.split('•').map(s=>s.trim()).filter(Boolean).map((line,index)=><li key={index}>{line}</li>)}</ul> : ingredients || product.desc || 'İçerik bilgisi henüz eklenmedi.'}</Panel>
           <Panel title="Besin değerleri">
             {nutrition.length ? <dl>{nutrition.map(([label,value,unit])=>
               <div key={label} className="flex justify-between py-1"><dt>{label}</dt><dd className="font-bold">{value}{/\d$/.test(String(value).trim()) ? ' '+unit : ''}</dd></div>)}</dl>
@@ -57,3 +57,4 @@ export default function ProductDetailModal({product, onClose}) {
       </div>
     </dialog>, document.body);
 }
+

@@ -28,7 +28,8 @@ const MenuSection = ({ onProductSelect }) => {
         const querySnapshot = await getDocs(q);
         if (!active) return;
         const productsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setProducts(productsData);
+        // Legacy category spelling. Leave the stored record unchanged.
+        setProducts(productsData.map(p => p.cat === "Wrapaaa" ? {...p, cat:"Wrap"} : p));
         setMenu(productsData);
       } catch (err) {
         if (!active) return;
@@ -85,7 +86,7 @@ const MenuSection = ({ onProductSelect }) => {
               return <button key={item.id} onClick={() => onProductSelect?.(item)}
                 className="group bg-white p-2 md:p-3 rounded-2xl shadow-sm text-left flex flex-col border border-[#e5eadf] hover:border-[#90A955] transition-colors">
                 <span className="relative w-full aspect-square rounded-xl overflow-hidden bg-stone-50">
-                  <img src={productImage(item.imgPackaged)} onError={imageError} alt={item.name}
+                  <img src={productImage(item.imgPackaged)} onError={imageError} alt=""
                     className="absolute inset-0 w-full h-full object-cover"/>
                   <img src={productImage(item.imgPlated)} onError={imageError} alt=""
                     className="bc-plated absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity duration-300"/>
@@ -105,3 +106,4 @@ const MenuSection = ({ onProductSelect }) => {
   );
 };
 export default MenuSection;
+
