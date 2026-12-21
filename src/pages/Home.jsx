@@ -23,13 +23,6 @@ const Home = () => {
   // Modalın açılması için gereken state'i buraya da ekledik
   const [selectedProduct, setSelectedProduct] = useState(null);
 
-  // Modal açılınca arkadaki kaydırmayı kilitle
-  if (selectedProduct) {
-    document.body.style.overflow = 'hidden';
-  } else {
-    document.body.style.overflow = 'unset';
-  }
-
   return (
     <div className="min-h-screen">
         <Hero />

@@ -267,7 +267,7 @@ export const OfficeRequestModal = () => {
             <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="bg-white rounded-[2rem] p-8 w-full max-w-lg relative shadow-2xl overflow-hidden"
+                className="bc-office bg-white rounded-[2rem] p-5 sm:p-8 w-full max-w-lg relative shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain"
                 onClick={e => e.stopPropagation()}
             >
                 <button onClick={() => setIsOfficeModalOpen(false)} className="absolute top-5 right-5 text-gray-400 hover:text-gray-600 transition-colors p-1 bg-gray-50 rounded-full">

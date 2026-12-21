@@ -6,13 +6,6 @@ import ProductDetailModal from '../components/ProductDetailModal';
 const MenuPage = () => {
   const [selectedProduct, setSelectedProduct] = useState(null);
 
-  // Modal açılınca scroll kilitleme
-  if (selectedProduct) {
-    document.body.style.overflow = 'hidden';
-  } else {
-    document.body.style.overflow = 'unset';
-  }
-
   return (
     // min-h-screen ve arka plan rengiyle bütünlüğü sağlıyoruz
     <div className="min-h-screen bg-[#F7F9F4] pt-0">

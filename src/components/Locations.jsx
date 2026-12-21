@@ -30,7 +30,7 @@ const Locations = ({ showFooterPromos = false }) => {
         if (selectedLocation && itemRefs.current[selectedLocation.id]) {
             itemRefs.current[selectedLocation.id].scrollIntoView({
                 behavior: 'smooth',
-                block: 'center',
+                block: 'start',
                 inline: 'nearest'
             });
         }
@@ -112,10 +112,10 @@ const Locations = ({ showFooterPromos = false }) => {
 
     return (
         <section id="beebul" className="pt-2 pb-8 bg-white border-b border-gray-100">
-            <div className="max-w-7xl mx-auto px-6">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6">
 
                 {/* BAŞLIK VE FİLTRELER (RENKLİ PANEL) */}
-                <div className="bg-[#4F772D] rounded-2xl p-6 md:p-8 mb-8 shadow-lg">
+                <div className="bg-[#4F772D] rounded-2xl p-4 md:p-8 mb-8 shadow-lg">
                     <div className="mb-6">
                         <h2 className="text-3xl font-bold text-white mb-1">{live || owner ? 'BeeBul Noktaları' : 'BeeBul · İstanbul'}</h2>
                     </div>
@@ -149,7 +149,7 @@ const Locations = ({ showFooterPromos = false }) => {
 
                 <div className="grid lg:grid-cols-12 gap-8 items-start">
                     {/* SOL TARAF: LİSTE */}
-                    <div className="lg:col-span-7">
+                    <div className="lg:col-span-7 min-w-0">
 
                         {filteredLocations.length === 0 ? (
                             <div className="text-center py-12 bg-gray-50 rounded-2xl border border-gray-200">
@@ -158,14 +158,14 @@ const Locations = ({ showFooterPromos = false }) => {
                             </div>
                         ) : (
                             // SCROLLABLE LIST CONTAINER
-                            <div className="h-[600px] overflow-y-auto overscroll-y-contain pr-2 pb-4">
+                            <div className="lg:h-[600px] lg:overflow-y-auto lg:pr-2 pb-4">
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                                     {filteredLocations.map((loc) => (
                                         <div
                                             key={loc.id}
                                             ref={(el) => (itemRefs.current[loc.id] = el)}
                                             onClick={() => setSelectedLocation(selectedLocation?.id === loc.id ? null : loc)}
-                                            className={`border rounded-2xl p-5 transition-all group bg-white shadow-sm hover:shadow-md cursor-pointer ${selectedLocation?.id === loc.id ? 'border-[#4F772D] ring-1 ring-[#4F772D] bg-green-50' : 'border-gray-200 hover:border-[#4F772D]'}`}
+                                            className={`scroll-mt-20 lg:scroll-mt-1 min-w-0 border rounded-2xl p-3 sm:p-5 transition-all group bg-white shadow-sm hover:shadow-md cursor-pointer ${selectedLocation?.id === loc.id ? 'sm:col-span-2 border-[#4F772D] ring-1 ring-[#4F772D] bg-green-50' : 'border-gray-200 hover:border-[#4F772D]'}`}
                                         >
                                             <div className="flex justify-between items-start mb-3">
                                                 <div className="bg-[#F7F9F4] p-2.5 rounded-full text-[#132A13] group-hover:bg-[#4F772D] group-hover:text-white transition-colors">
@@ -176,7 +176,7 @@ const Locations = ({ showFooterPromos = false }) => {
                                                 </div>)}
                                             </div>
                                             <div className="flex items-baseline gap-2 mb-1 flex-wrap">
-                                                <h3 className="font-bold text-lg text-[#132A13]">{loc.name}</h3>
+                                                <h3 className="font-bold text-lg text-[#132A13]"><button className="text-left" aria-expanded={selectedLocation?.id === loc.id}>{loc.name}</button></h3>
                                                 {(loc.city || loc.district) && <span className="text-xs text-gray-400 font-medium">{loc.city}{loc.district ? ` / ${loc.district}` : ''}</span>}
                                             </div>
                                             <p className="text-xs text-gray-500 mb-2 line-clamp-2">{loc.description}</p>

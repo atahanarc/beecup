@@ -33,7 +33,7 @@ const ChatWidget = () => {
     };
 
     return (
-        <div className="fixed bottom-6 right-6 z-50 font-sans">
+        <div className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-50 font-sans">
             {/* CHAT PENCERESİ */}
             <AnimatePresence>
                 {isOpen && (
@@ -112,10 +112,10 @@ const ChatWidget = () => {
                 <motion.button
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.9 }}
-                    onClick={() => setIsOpen(true)}
-                    className="bg-[#132A13] p-4 rounded-full text-white shadow-xl hover:shadow-2xl hover:bg-[#4F772D] transition-all flex items-center justify-center group"
+                    aria-label="BeeCup Asistanı aç" onClick={() => setIsOpen(true)}
+                    className="bg-[#132A13] p-3 sm:p-4 rounded-full text-white shadow-xl hover:shadow-2xl hover:bg-[#4F772D] transition-all flex items-center justify-center group"
                 >
-                    <MessageCircle size={32} className="group-hover:rotate-12 transition-transform" />
+                    <MessageCircle size={26} className="group-hover:rotate-12 transition-transform" />
                     <span className="absolute -top-1 -right-1 flex h-3 w-3">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-3 w-3 bg-yellow-500"></span>

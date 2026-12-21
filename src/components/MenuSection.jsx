@@ -1,6 +1,6 @@
 import { productImage, imageError } from '../services/productImage';
 import React, { useState, useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Check, ArrowUpRight } from 'lucide-react';
 import { collection, getDocs, query } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useStoreLocation } from '../context/LocationContext';
@@ -45,85 +45,63 @@ const MenuSection = ({ onProductSelect }) => {
   }, []);
 
   const categories = [
-    { id: "Çok Sevilenler", icon: "⭐", label: "Popüler" },
-    { id: "Bowl", icon: "🥗", label: "Bowl" },
-    { id: "Salata", icon: "🥬", label: "Salata" },
-    { id: "Wrap", icon: "🌯", label: "Wrap" },
-    { id: "Atıştırmalık", icon: "🍎", label: "Atıştırmalık" },
-    { id: "İçecek", icon: "🥤", label: "İçecek" },
+    ['Çok Sevilenler','Popüler','#ffe2bc','Chicken & Rice'],
+    ['Bowl','Bowl','#ffedac','Köfte'],
+    ['Salata','Salata','#dbedbb','Sezar'],
+    ['Wrap','Wrap','#f4dfca','Hindi Füme'],
+    ['Atıştırmalık','Atıştırmalık','#f5d7db','Kuru Cacık'],
+    ['İçecek','İçecek','#d6ebef','Sıkma Portakal']
   ];
-
-  const filteredItems = products.filter(item => {
-    if (activeCat === "Çok Sevilenler") return item.isPopular;
-    return item.cat === activeCat;
-  });
-
+  const matches = (p, id) => id === 'Çok Sevilenler' ? p.isPopular : p.cat === id;
+  const filtered = products.filter(p => matches(p, activeCat));
   return (
-    <section className="pt-4 pb-10 bg-[#F7F9F4] min-h-[60vh]">
-      <div className="max-w-7xl mx-auto px-6">
-        {/* YENİ TASARIM: Koyu Yeşil Panel */}
-        <div className="bg-[#4F772D] rounded-2xl p-6 md:p-8 mb-8 shadow-lg">
-          <div className="mb-6">
-            <h2 className="text-3xl font-bold text-white mb-1">Menüyü Keşfet</h2>
-            <p className="text-[#ECF39E] text-sm font-medium opacity-90">Sağlıklı, taze ve lezzetli seçeneklerimiz.</p>
-          </div>
-
-          {/* Kategoriler Panelin İçinde */}
-          <div className="flex flex-wrap gap-3">
-            {categories.map(cat => (
-              <button
-                key={cat.id}
-                onClick={() => setActiveCat(cat.id)}
-                className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 border ${activeCat === cat.id
-                  ? 'bg-[#ECF39E] text-[#132A13] border-[#ECF39E] shadow-md scale-105'
-                  : 'bg-white/10 text-white border-white/10 hover:bg-white/20'
-                  }`}
-              >
-                <span>{cat.icon}</span><span>{cat.label}</span>
+    <section className="bg-[#F7F9F4] py-8 md:py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        <h2 className="font-serif font-bold text-3xl md:text-4xl tracking-tight mb-5">Menüyü Keşfet</h2>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4" role="group" aria-label="Menü kategorileri">
+          {categories.map(([id,label,color,prefix]) => {
+            const items = products.filter(p => matches(p,id));
+            const hero = items.find(p => p.name?.startsWith(prefix)) || items[0];
+            const active = activeCat === id;
+            return (
+              <button key={id} aria-pressed={active} disabled={!items.length} onClick={() => setActiveCat(id)}
+                style={{backgroundColor:color}} className="bc-category group">
+                <span className="relative z-10 flex flex-col items-start">
+                  <strong className="text-[15px] sm:text-lg lg:text-xl tracking-tight">{label}</strong>
+                  <span className="text-xs mt-0.5 opacity-75">{loading ? '…' : items.length + ' ürün'}</span>
+                </span>
+                {hero && <img alt="" src={productImage(hero.imgPlated || hero.imgPackaged)} onError={imageError}/>}
+                <span className="bc-pick">{active ? <Check size={15}/> : <ArrowUpRight size={15}/>}</span>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
-
-        {error && <div className="text-red-500 mb-4">{error}</div>}
-
-        {loading ? (
-          <div className="flex justify-center py-20"><Loader2 className="animate-spin text-[#4F772D]" size={48} /></div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {filteredItems.map(item => {
-              const stock = activeLocation && inventory ? inventory[item.id] : 999;
-              const isOutOfStock = activeLocation && stock !== undefined && stock <= 0;
-
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => !isOutOfStock && onProductSelect && onProductSelect(item)}
-                  className={`bg-white rounded-2xl p-4 shadow-sm border border-transparent transition-all group hover:shadow-xl relative ${isOutOfStock ? 'opacity-60 grayscale pointer-events-none' : 'hover:border-[#90A955] cursor-pointer'}`}
-                >
-                  <div className="relative aspect-square rounded-xl overflow-hidden mb-4 bg-gray-100">
-                    <img src={productImage(item.imgPackaged)} onError={imageError} className="absolute inset-0 w-full h-full object-cover group-hover:opacity-0 transition-opacity duration-500" alt={item.name} />
-                    <img src={productImage(item.imgPlated)} onError={imageError} className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-500" alt={item.name} />
-
-                    {isOutOfStock && (
-                      <div className="absolute inset-0 bg-black/40 z-10 flex items-center justify-center">
-                        <span className="bg-red-600 text-white font-bold px-4 py-2 rounded-xl transform -rotate-12 border-2 border-white shadow-lg">TÜKENDİ</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex justify-between items-start mb-1">
-                    <h3 className="font-bold text-[#132A13] text-lg leading-tight">{item.name}</h3>
-                    <span className="font-bold text-[#4F772D] text-lg bg-green-50 px-2 py-1 rounded-lg">₺{item.price}</span>
-                  </div>
-                  <p className="text-xs text-gray-500 line-clamp-2">{item.desc}</p>
-                </div>
-              )
+        {error && <p role="alert" className="text-red-700 py-6">{error}</p>}
+        {loading ? <Loader2 className="animate-spin mx-auto my-10" /> : !error && <>
+          <h3 aria-live="polite" className="text-xl font-bold mt-8 mb-4">{activeCat}</h3>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5">
+            {filtered.map(item => {
+              const sold = activeLocation && inventory?.[item.id] != null && inventory[item.id] <= 0;
+              return <button key={item.id} onClick={() => onProductSelect?.(item)}
+                className="group bg-white p-2 md:p-3 rounded-2xl shadow-sm text-left flex flex-col border border-[#e5eadf] hover:border-[#90A955] transition-colors">
+                <span className="relative w-full aspect-square rounded-xl overflow-hidden bg-stone-50">
+                  <img src={productImage(item.imgPackaged)} onError={imageError} alt={item.name}
+                    className="absolute inset-0 w-full h-full object-cover"/>
+                  <img src={productImage(item.imgPlated)} onError={imageError} alt=""
+                    className="bc-plated absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity duration-300"/>
+                  {sold && <span className="absolute bottom-2 left-2 rounded-full bg-white px-2 py-1 text-xs font-bold">Tükendi</span>}
+                </span>
+                <strong className="px-1 pt-3 text-[15px] md:text-lg leading-tight">{item.name}</strong>
+                <span className="px-1 my-2 text-xs md:text-sm text-stone-600 line-clamp-2">{item.desc}</span>
+                <span className="mt-auto flex w-full justify-between items-center px-1 pt-2 pb-1 text-[#416525] font-bold">
+                  ₺{item.price}<ArrowUpRight size={18}/>
+                </span>
+              </button>
             })}
           </div>
-        )}
+        </>}
       </div>
     </section>
   );
 };
-
 export default MenuSection;

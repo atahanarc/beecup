@@ -29,19 +29,19 @@ const Navbar = () => {
 
   return (
     <nav className="sticky top-0 z-50 bg-white/95 backdrop-blur-md shadow-sm border-b border-gray-100 font-sans">
-      <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 lg:py-4 flex justify-between items-center">
 
         {/* LOGO (Tıklayınca Ana Sayfaya Gider) */}
-        <div className="flex items-center gap-10">
+        <div className="flex items-center gap-6">
           <div className="flex items-center gap-2 cursor-pointer" onClick={() => handleNavigation('/')}>
-            <img src={CONFIG.logoUrl} alt="BeeCup" className="h-10 w-auto object-contain" />
-            <span className="font-bold text-2xl tracking-tight text-[#4F772D] font-serif">BeeCup</span>
+            <img src={CONFIG.logoUrl} alt="BeeCup" className="h-8 lg:h-10 w-auto object-contain" />
+            <span className="bc-brand font-bold text-xl lg:text-2xl tracking-tight text-[#4F772D] font-serif">BeeCup</span>
           </div>
 
 
 
           {/* MASAÜSTÜ MENÜ */}
-          <div className="hidden md:flex gap-8 text-sm font-bold text-gray-600 items-center">
+          <div className="hidden lg:flex gap-5 text-sm font-bold text-gray-600 items-center">
             <button
               onClick={() => handleNavigation('/menu')}
               className={`hover:text-[#4F772D] transition-colors uppercase ${location.pathname === '/menu' ? 'text-[#4F772D]' : ''}`}
@@ -66,22 +66,22 @@ const Navbar = () => {
             {/* Kurumsal (Sayfa değil, Modal açar) */}
             <button
               onClick={() => setIsOfficeModalOpen(true)}
-              className="flex items-center gap-1 text-[#132A13] hover:text-[#4F772D] transition-colors bg-green-50 px-3 py-1.5 rounded-full uppercase"
+              className="flex items-center gap-1 text-[#132A13] hover:text-[#4F772D] transition-colors bg-[#ECF39E] px-4 py-3 rounded-full whitespace-nowrap"
             >
-              <Building2 size={16} /> Kurumsal
+              <Building2 size={16} /> Ofisine BeeCup Getir
             </button>
           </div>
         </div>
 
         {/* SAĞ TARAF (Giriş / Profil) */}
-        <div className="hidden md:flex items-center gap-4">
+        <div className="hidden lg:flex items-center gap-4">
           {user ? (
             <div className="flex items-center gap-4">
               <button
                 onClick={() => handleNavigation('/profil')}
                 className={`flex items-center gap-2 font-bold text-sm px-4 py-2 rounded-full transition-all ${location.pathname === '/profil' ? 'bg-[#ECF39E] text-[#4F772D]' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
               >
-                <User size={18} /> {user.displayName || "Hesabım"}
+                <User size={18} /> <span className="truncate max-w-36">{user.displayName || "Hesabım"}</span>
               </button>
 
               <button onClick={handleLogout} className="text-gray-400 hover:text-red-500 transition-colors" title="Çıkış Yap">
@@ -102,7 +102,8 @@ const Navbar = () => {
         </div>
 
         {/* MOBİL MENÜ BUTONU */}
-        <button className="md:hidden text-gray-700 p-1" onClick={() => setIsMenuOpen(!isMenuOpen)}>
+        <button className="bc-office-link lg:hidden ml-auto mr-1 text-xs sm:text-sm font-bold bg-[#ECF39E] rounded-full px-2 sm:px-4 py-3" onClick={()=>{ setIsMenuOpen(false); setIsOfficeModalOpen(true); }}>Ofisine BeeCup Getir</button>
+        <button aria-label="Gezinme menüsü" aria-expanded={isMenuOpen} className="lg:hidden text-gray-700 p-1" onClick={() => setIsMenuOpen(!isMenuOpen)}>
           {isMenuOpen ? <X size={28} /> : <Menu size={28} />}
         </button>
       </div>
