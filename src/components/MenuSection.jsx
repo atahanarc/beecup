@@ -1,3 +1,4 @@
+import { productImage, imageError } from '../services/productImage';
 import React, { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { collection, getDocs, query } from 'firebase/firestore';
@@ -100,9 +101,9 @@ const MenuSection = ({ onProductSelect }) => {
                   onClick={() => !isOutOfStock && onProductSelect && onProductSelect(item)}
                   className={`bg-white rounded-2xl p-4 shadow-sm border border-transparent transition-all group hover:shadow-xl relative ${isOutOfStock ? 'opacity-60 grayscale pointer-events-none' : 'hover:border-[#90A955] cursor-pointer'}`}
                 >
-                  <div className="relative h-56 rounded-xl overflow-hidden mb-4 bg-gray-100">
-                    <img src={item.imgPackaged} className="absolute inset-0 w-full h-full object-cover group-hover:opacity-0 transition-opacity duration-500" alt={item.name} />
-                    <img src={item.imgPlated} className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-500" alt={item.name} />
+                  <div className="relative aspect-square rounded-xl overflow-hidden mb-4 bg-gray-100">
+                    <img src={productImage(item.imgPackaged)} onError={imageError} className="absolute inset-0 w-full h-full object-cover group-hover:opacity-0 transition-opacity duration-500" alt={item.name} />
+                    <img src={productImage(item.imgPlated)} onError={imageError} className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-500" alt={item.name} />
 
                     {isOutOfStock && (
                       <div className="absolute inset-0 bg-black/40 z-10 flex items-center justify-center">

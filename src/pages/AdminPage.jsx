@@ -1,3 +1,4 @@
+import { productImage, imageError } from '../services/productImage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -340,7 +341,7 @@ const AdminPage = () => {
                                         const currentStock = stockMap[prod.id] || 0;
                                         return (
                                             <div key={prod.id} className={`p-4 rounded-xl border-2 flex items-center gap-4 transition-all ${currentStock > 0 ? 'border-green-100 bg-green-50' : 'border-gray-100 bg-gray-50 opacity-75'}`}>
-                                                <img src={prod.imgPackaged} className="w-12 h-12 rounded-lg object-cover bg-white" alt="" />
+                                                <img src={productImage(prod.imgPackaged)} onError={imageError} className="w-12 h-12 rounded-lg object-cover bg-white" alt="" />
                                                 <div className="flex-1">
                                                     <h3 className="font-bold text-sm text-[#132A13]">{prod.name}</h3>
                                                     <p className="text-[10px] text-gray-500 uppercase font-bold">{prod.cat}</p>
@@ -542,7 +543,7 @@ const AdminPage = () => {
                     <div className="grid grid-cols-1 gap-4">
                         {activeTab === 'products' && products.map(item => (
                             <div key={item.id} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col md:flex-row items-center gap-6 hover:border-[#4F772D] transition-all">
-                                <img src={item.imgPackaged} className="w-16 h-16 rounded-xl object-cover bg-gray-50" onError={(e) => { e.target.src = 'https://placehold.co/100x100?text=Resim+Yok'; }} alt="" />
+                                <img src={productImage(item.imgPackaged)} onError={imageError} className="w-16 h-16 rounded-xl object-cover bg-gray-50" alt="" />
                                 <div className="flex-1">
                                     <h3 className="font-bold text-[#132A13]">{item.name}</h3>
                                     <p className="text-xs text-gray-500">{item.desc}</p>

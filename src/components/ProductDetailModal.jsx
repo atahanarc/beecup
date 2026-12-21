@@ -1,3 +1,4 @@
+import { productImage, imageError } from '../services/productImage';
 // src/components/ProductDetailModal.jsx
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
@@ -36,7 +37,7 @@ const ProductDetailModal = ({ product, onClose }) => {
                         initial={{ opacity: 0, y: 20, scale: 0.9 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         transition={{ type: "spring", stiffness: 200, damping: 20 }}
-                        src={isPlated ? product.imgPlated : product.imgPackaged} 
+                        src={productImage(isPlated ? product.imgPlated : product.imgPackaged)} onError={imageError} 
                         // Resim boyutunu biraz daha kıstık ki taşmasın
                         className="max-h-[180px] md:max-h-[320px] w-auto object-contain drop-shadow-2xl z-10 hover:scale-105 transition-transform duration-500" 
                         alt={product.name}
