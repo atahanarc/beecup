@@ -112,7 +112,7 @@ const Locations = ({ showFooterPromos = false }) => {
                 <div className="bg-[#4F772D] rounded-2xl p-6 md:p-8 mb-8 shadow-lg">
                     <div className="mb-6">
                         <h2 className="text-3xl font-bold text-white mb-1">BeeBul Noktaları</h2>
-                        <p className="text-[#ECF39E] text-sm font-medium opacity-90">Size en yakın sağlıklı lezzet noktasını bulun.</p>
+                        <p className="text-[#ECF39E] text-sm font-medium opacity-90">Konumlar ve stoklar örnek amaçlıdır. Satış henüz başlamadı.</p>
                     </div>
 
                     <div className="flex flex-col md:flex-row gap-4 w-full">
