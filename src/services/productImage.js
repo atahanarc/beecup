@@ -1,6 +1,6 @@
 // Match only broken legacy uploads. New admin uploads have distinct timestamps.
 const files = new Map([
-  ['1767364346212', 'tavuk pilav sarı Paket.jpg'],
+  ['1767364346212', 'tavukpilavsarıPaket.jpg'],
   ['1767364357048', 'tavuk pilav sarı Tabak.jpg'],
   ['1767362158775', 'Crispy Schnitzel Paket.jpg'],
   ['1767362163992', 'Crispy Schnitzel tabak.jpg'],
