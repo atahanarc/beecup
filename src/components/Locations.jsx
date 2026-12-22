@@ -25,7 +25,9 @@ const Locations = ({ showFooterPromos = false }) => {
     const [params, setParams] = useSearchParams();
     const inBeeBul = useLocation().pathname === '/beebul';
     const productId = inBeeBul ? params.get('urun') : null;
-    const product = products.find(item => item.id === productId);
+    // Older product records use numeric IDs, while URL parameters are strings.
+    const matchesProduct = item => String(item.id) === productId;
+    const product = products.find(matchesProduct);
     function clearProduct() {
         const next = new URLSearchParams(params);
         next.delete('urun');
@@ -115,7 +117,7 @@ const Locations = ({ showFooterPromos = false }) => {
         const searchMatch = [loc.name, loc.city, loc.district, loc.description]
             .some(field => searchKey(field).includes(searchKey(searchTerm)));
         const productMatch = !productId || ((!live || loc.status === 'active') &&
-            loc.inventory.some(item => item.id === productId && (!live || item.count > 0)));
+            loc.inventory.some(item => matchesProduct(item) && (!live || item.count > 0)));
         return districtMatch && searchMatch && productMatch;
     });
 
@@ -216,7 +218,7 @@ const Locations = ({ showFooterPromos = false }) => {
 
                                             {selectedLocation?.id === loc.id ? (
                                                 <StockList menuOnly={!live && !owner}
-                                                    inventory={productId ? loc.inventory.filter(item => item.id === productId) : loc.inventory}
+                                                    inventory={productId ? loc.inventory.filter(matchesProduct) : loc.inventory}
                                                     locationName={loc.name} onProductClick={setViewProduct} />
                                             ) : !live && !owner ? (
                                                 <p className="pt-3 border-t text-sm font-bold text-[#4F772D]">{productId ? 'Ürünü incele' : 'Menüyü incele'}</p>

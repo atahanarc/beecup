@@ -70,7 +70,7 @@ export default function ProductDetailModal({product, onClose, inBeeBul = false})
               ))}
             </dl>
           )}
-          {!inBeeBul && product.id && (
+          {!inBeeBul && product.id != null && (
             <Link className="bc-primary w-full mb-4" to={'/beebul?urun=' + encodeURIComponent(product.id)}>
               <MapPin size={19} /> BeeBul’da görüntüle
             </Link>
