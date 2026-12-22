@@ -1,3 +1,4 @@
+import AnalyticsConsent from './AnalyticsConsent';
 import React from 'react';
 import { Instagram } from 'lucide-react';
 import { useAppContext, CONFIG } from '../context/AppContext';
@@ -28,6 +29,7 @@ const Footer = () => {
               </ul>
           </div>
       </div>
+      <AnalyticsConsent />
       <div className="max-w-7xl mx-auto px-6 mt-12 pt-8 border-t border-gray-800 text-center text-xs text-gray-500">© 2025 BeeCup Inc. Tüm hakları saklıdır.</div>
     </footer>
   );

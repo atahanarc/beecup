@@ -1,165 +1,156 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { GoogleMap, useJsApiLoader, MarkerF, InfoWindowF } from '@react-google-maps/api';
-import { Loader2, Navigation, Clock, Info } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LocateFixed, Navigation, X, MapPinned } from 'lucide-react';
+import { directions, groupPins, position } from '../services/geo';
+import { trackPlace } from '../services/metrics';
+import './StoreMap.css';
 
-const containerStyle = {
-    width: '100%',
-    height: '600px',
-    borderRadius: '1rem'
-};
+function StoreMap({ locations, focusedLocation, onMarkerClick, menuOnly }) {
+  const holder = useRef(null);
+  const canvas = useRef(null);
+  const mapActions = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [choices, setChoices] = useState([]);
+  const [retry, setRetry] = useState(0);
+  const points = useMemo(() => locations.flatMap(loc => {
+    const coords = position(loc);
+    return coords ? [{ loc, coords }] : [];
+  }), [locations]);
 
-const defaultCenter = {
-    lat: 41.0082,
-    lng: 28.9784
-};
+  useEffect(() => {
+    if (!window.IntersectionObserver) { setVisible(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setVisible(true); observer.disconnect(); }
+    }, { rootMargin: '150px' });
+    observer.observe(holder.current);
+    return () => observer.disconnect();
+  }, []);
 
-const StoreMap = ({ locations, focusedLocation, onMarkerClick, menuOnly = false }) => {
-    const { isLoaded } = useJsApiLoader({
-        id: 'google-map-script',
-        googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY
-    });
-
-    const [map, setMap] = useState(null);
-    const mapRef = useRef(null);
-
-    const onLoad = useCallback(function callback(map) {
-        mapRef.current = map;
-        setMap(map);
-        if (locations.length > 0) {
-            const bounds = new window.google.maps.LatLngBounds();
-            let validLocs = 0;
-            locations.forEach(loc => {
-                const lat = parseFloat(loc.latitude);
-                const lng = parseFloat(loc.longitude);
-                if (!isNaN(lat) && !isNaN(lng)) {
-                    bounds.extend({ lat, lng });
-                    validLocs++;
-                }
-            });
-            if (validLocs > 0) map.fitBounds(bounds);
-        }
-    }, [locations]);
-
-    // Odaklanma ve Zoom Animasyonu
-    useEffect(() => {
-        if (map && focusedLocation && focusedLocation.latitude && focusedLocation.longitude) {
-            const lat = parseFloat(focusedLocation.latitude);
-            const lng = parseFloat(focusedLocation.longitude);
-            if (!isNaN(lat) && !isNaN(lng)) {
-                map.panTo({ lat, lng });
-                map.setZoom(15);
+  const hasPoints = points.length > 0;
+  useEffect(() => {
+    if (!visible || !hasPoints) return;
+    let stopped = false, map, observer, timer;
+    setFailed(false);
+    Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]).then(([leaflet]) => {
+      const L = leaflet.default || leaflet;
+      if (stopped) return;
+      map = L.map(canvas.current, {
+        scrollWheelZoom:false, zoomControl:false, maxZoom:18, minZoom:3,
+        dragging: !window.matchMedia('(pointer: coarse)').matches,
+        attributionControl:false, zoomAnimation:false, fadeAnimation:false
+      });
+      L.control.zoom({position:'topright',zoomInTitle:'Yakınlaştır',zoomOutTitle:'Uzaklaştır'}).addTo(map);
+      L.control.attribution({prefix:false}).addTo(map);
+      const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom:18, updateWhenIdle:true, keepBuffer:1, referrerPolicy:'strict-origin-when-cross-origin',
+        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
+      });
+      let anyTile = false;
+      tiles.on('tileload', () => { if (!stopped) { anyTile = true; clearTimeout(timer); setFailed(false); } });
+      tiles.on('load', () => { if (!stopped && !anyTile) setFailed(true); });
+      timer = setTimeout(() => { if (!stopped && !anyTile) setFailed(true); }, 10000);
+      const layer = L.layerGroup().addTo(map);
+      let displayed = [], selected, pick;
+      function draw() {
+        layer.clearLayers();
+        const groups = groupPins(displayed, ll => map.project(ll), map.getZoom() === 18);
+        for (const group of groups) {
+          const many = group.items.length > 1;
+          const {loc,coords} = group.items[0];
+          const active = group.items.some(p => p.loc.id === selected?.id);
+          const title = many ? group.items.length + ' noktayı göster' : loc.name;
+          const icon = L.divIcon({
+            className:'bee-pin' + (many ? ' bee-group' : '') + (active ? ' bee-active' : ''),
+            iconSize:[36,36], iconAnchor:[18,18],
+            html:many ? '<b>' + group.items.length + '</b>' :
+              '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path fill-rule="evenodd" d="M12 1a9 9 0 0 0-9 9c0 6 9 13 9 13s9-7 9-13a9 9 0 0 0-9-9m0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8"/></svg>'
+          });
+          const marker = L.marker(coords, {title,icon,zIndexOffset:active ? 1000 : 0,keyboard:true}).addTo(layer);
+          marker.getElement().setAttribute('aria-label', title);
+          function choose() {
+            if (!many) { setChoices([]); pick(loc); }
+            else if (group.choose) setChoices(group.items.map(x => x.loc));
+            else {
+              const bounds = L.latLngBounds(group.items.map(x => x.coords));
+              map.setView(bounds.getCenter(), Math.min(18,Math.max(map.getZoom()+1,map.getBoundsZoom(bounds,false,[90,150]))), {animate:false});
             }
+          }
+          marker.on('click', choose);
+          marker.getElement().addEventListener('keydown', e => {
+            if (e.key==='Enter' || e.key===' ') { e.preventDefault(); e.stopPropagation(); choose(); }
+          });
         }
-    }, [map, focusedLocation]);
+      }
+      function frame() {
+        if (selected && position(selected)) {
+          const origin = map.project(position(selected),16);
+          map.setView(map.unproject(origin.add([0,44]),16),16,{animate:false});
+        } else if (displayed.length) {
+          map.fitBounds(displayed.map(p=>p.coords),{paddingTopLeft:[42,72],paddingBottomRight:[62,45],maxZoom:15,animate:false});
+        } else map.setView([41.035,29.04],11);
+      }
+      mapActions.current = {
+        sync(data, focus, select) {
+          pick = select;
+          if (displayed === data && selected === focus) return;
+          displayed = data; selected = focus;
+          setChoices([]); frame(); draw();
+        }, frame
+      };
+      const {pins, focus, select} = last.current;
+      mapActions.current.sync(pins,focus,select);
+      map.on('zoomend', draw);
+      tiles.addTo(map);
+      if (window.ResizeObserver) {
+        observer = new ResizeObserver(() => { if (!stopped) { map.invalidateSize(); frame(); } });
+        observer.observe(canvas.current);
+      }
+    }).catch(error => { if (import.meta.env.DEV) console.error(error); if (!stopped) setFailed(true); });
+    return () => {
+      stopped = true; clearTimeout(timer);
+      observer?.disconnect(); mapActions.current = null; map?.remove();
+    };
+  }, [visible,retry,hasPoints]);
 
-    const onUnmount = useCallback(function callback(map) {
-        setMap(null);
-        mapRef.current = null;
-    }, []);
+  const last = useRef({});
+  useEffect(() => {
+    last.current = {pins:points, focus:focusedLocation, select:onMarkerClick};
+    mapActions.current?.sync(points,focusedLocation,onMarkerClick);
+  }, [points,focusedLocation,onMarkerClick]);
 
-    if (!isLoaded) return <div className="h-[600px] w-full bg-gray-50 rounded-2xl flex items-center justify-center text-gray-400"><Loader2 className="animate-spin mr-2" /> Harita Yükleniyor...</div>;
+  function reset() {
+    setChoices([]);
+    if (focusedLocation) onMarkerClick(null);
+    else mapActions.current?.frame();
+  }
 
-    return (
-        <div className="rounded-2xl overflow-hidden shadow-lg border border-gray-200 h-full relative">
-            <GoogleMap
-                mapContainerStyle={containerStyle}
-                center={defaultCenter}
-                zoom={12}
-                onLoad={onLoad}
-                onUnmount={onUnmount}
-                options={{
-                    disableDefaultUI: true, // Varsayılan tüm butonları gizle
-                    zoomControl: true, // Sadece zoom görünsün
-                    streetViewControl: false,
-                    mapTypeControl: false,
-                    fullscreenControl: false,
-                    styles: [
-                        {
-                            featureType: "poi",
-                            elementType: "labels",
-                            stylers: [{ visibility: "off" }], // Haritadaki diğer yerleri gizle (sade görünüm)
-                        },
-                    ],
-                }}
-            >
-                {locations.map(loc => {
-                    const lat = parseFloat(loc.latitude);
-                    const lng = parseFloat(loc.longitude);
-                    if (isNaN(lat) || isNaN(lng)) return null;
-
-                    const isSelected = focusedLocation?.id === loc.id;
-
-                    return (
-                        <MarkerF
-                            key={loc.id}
-                            position={{ lat, lng }}
-                            onClick={() => onMarkerClick && onMarkerClick(loc)}
-                            icon={{
-                                url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
-                                    `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="${isSelected ? '#132A13' : '#4F772D'}"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/><circle cx="12" cy="6.5" r="2.5" fill="white"/></svg>`
-                                )}`,
-                                scaledSize: window.google && new window.google.maps.Size(isSelected ? 50 : 40, isSelected ? 50 : 40),
-                                anchor: window.google && new window.google.maps.Point(isSelected ? 25 : 20, isSelected ? 50 : 40)
-                            }}
-                            animation={isSelected ? window.google.maps.Animation.DROP : null}
-                            zIndex={isSelected ? 1000 : 1}
-                        />
-                    );
-                })}
-
-                {focusedLocation && (
-                    <InfoWindowF
-                        position={{ lat: parseFloat(focusedLocation.latitude), lng: parseFloat(focusedLocation.longitude) }}
-                        onCloseClick={() => onMarkerClick(null)}
-                        options={{
-                            pixelOffset: new window.google.maps.Size(0, -50),
-                            maxWidth: 320
-                        }}
-                    >
-                        <div className="p-1 min-w-[240px]">
-                            {/* Başlık ve Durum */}
-                            <div className="flex justify-between items-start mb-2 pb-2 border-b border-gray-100">
-                                <div>
-                                    <h3 className="font-bold text-[#132A13] text-lg leading-tight">{focusedLocation.name}</h3>
-                                    <p className="text-xs text-gray-400 mt-0.5">{focusedLocation.city || 'İstanbul'}</p>
-                                </div>
-                                {!menuOnly && (<div className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${focusedLocation.status === 'active' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
-                                    {focusedLocation.status === 'active' ? 'Açık' : 'Kapalı'}
-                                </div>)}
-                            </div>
-
-                            {menuOnly ? <p className="text-sm text-gray-600">{focusedLocation.description}</p> : <>
-                            {/* Detaylar */}
-                            <div className="space-y-2 mb-3">
-                                <div className="flex items-center gap-2 text-xs text-gray-600">
-                                    <Clock size={14} className="text-[#4F772D]" />
-                                    <span className="font-medium">08:00 - 22:00</span>
-                                </div>
-                                <div className="flex items-center gap-2 text-xs text-gray-600">
-                                    <Info size={14} className="text-[#4F772D]" />
-                                    <span className="font-medium">
-                                        {focusedLocation.stockStatus ? `Stok: ${focusedLocation.stockStatus}` : 'Stok Var'}
-                                    </span>
-                                </div>
-                            </div>
-
-                            {/* Yol Tarifi Butonu */}
-                            <a
-                                href={`https://www.google.com/maps/dir/?api=1&destination=${focusedLocation.latitude},${focusedLocation.longitude}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center justify-center gap-2 w-full py-2 bg-[#4F772D] hover:bg-[#3d5e22] text-white text-xs font-bold rounded-lg transition-colors group"
-                            >
-                                <Navigation size={14} className="fill-current" />
-                                Yol Tarifi Al
-                            </a>
-                            </>}
-                        </div>
-                    </InfoWindowF>
-                )}
-            </GoogleMap>
+  const loc = focusedLocation;
+  return <div ref={holder} className="bee-map isolate relative h-full w-full bg-[#e9eee3]" role="region" aria-label="BeeBul haritası">
+    <div ref={canvas} className="absolute inset-0 z-0" />
+    {(!points.length || failed) ? (
+      <div className="absolute inset-0 z-10 flex flex-col gap-3 items-center justify-center bg-[#F5F7EF] text-center p-6 text-[#132A13]">
+        <MapPinned size={35}/>
+        <p className="font-bold">{!points.length ? 'Haritada gösterilecek konum yok' : 'Harita yüklenemedi'}</p>
+        {!!locations.length && <p className="text-sm">Adresleri listedeki “Yol tarifi” bağlantısından açabilirsin.</p>}
+        {failed && <button className="rounded-full px-4 py-2 text-white bg-[#36551F]" onClick={()=>setRetry(n=>n+1)}>Tekrar dene</button>}
+      </div>
+    ) : <>
+      <button type="button" onClick={reset} className="absolute z-10 top-3 left-3 bg-white text-[#132A13] inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-bold shadow-md">
+        <LocateFixed size={17}/>{loc || choices.length ? 'Tümünü göster' : points.length+' nokta'}
+      </button>
+      {!!choices.length && <div className="absolute z-20 inset-x-3 bottom-7 bg-white rounded-2xl shadow-lg p-2 max-h-[60%] overflow-auto">
+        {choices.map(place=><button key={place.id} onClick={()=>{setChoices([]);onMarkerClick(place);}} className="block text-left w-full p-3 font-bold">{place.name}</button>)}
+      </div>}
+      {loc && !choices.length && <div className="absolute z-10 left-3 right-3 bottom-7 p-4 bg-white rounded-2xl shadow-lg text-[#132A13]">
+        <button onClick={reset} className="absolute top-1 right-1 p-3" aria-label="Seçimi kapat"><X size={17}/></button>
+        <strong className="block pr-7 text-base leading-tight">{loc.name}</strong>
+        <div className="text-xs text-stone-600 mt-1 mb-3 truncate">{[loc.district,loc.description].filter(Boolean).join(' · ')}</div>
+        <div className="flex items-center justify-between gap-2">
+          <a href={directions(loc)} onClick={()=>trackPlace('directions',loc)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 py-2.5 px-4 rounded-full bg-[#36551F] hover:bg-[#132A13] text-white font-bold text-sm"><Navigation size={15}/>Yol tarifi</a>
+          {!menuOnly && loc.stockStatus && <span className="text-sm font-bold">{loc.stockStatus}</span>}
         </div>
-    );
+      </div>}
+    </>}
+  </div>;
 }
-
 export default React.memo(StoreMap);

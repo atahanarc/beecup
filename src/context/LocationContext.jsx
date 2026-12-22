@@ -1,10 +1,15 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { collection, doc, onSnapshot, getDocs } from 'firebase/firestore';
+import { useLocation } from 'react-router-dom';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
+
+import { loadVenues } from '../services/catalogue';
 
 const LocationContext = createContext();
 
 export const LocationProvider = ({ children }) => {
+    const { pathname } = useLocation();
+    const showMenu = pathname === '/' || pathname === '/menu';
     const [locations, setLocations] = useState([]);
     const [activeLocation, setActiveLocation] = useState(null);
     const [inventory, setInventory] = useState({}); // { productID: stockCount }
@@ -12,17 +17,19 @@ export const LocationProvider = ({ children }) => {
 
     // 1. Lokasyonları Çek
     useEffect(() => {
+        if (!showMenu) return;
+        let active = true;
         const fetchLocations = async () => {
             try {
                 if (!db) return;
-                const colRef = collection(db, "locations");
-                const snap = await getDocs(colRef);
-                const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                const list = await loadVenues();
+                if (!active) return;
                 setLocations(list);
 
                 // Varsayılan olarak ilkini seç (veya localStorage'dan al)
                 if (list.length > 0) {
-                    const savedLocId = localStorage.getItem("beecup_active_location");
+                    let savedLocId;
+                    try { savedLocId = localStorage.getItem("beecup_active_location"); } catch { /* optional */ }
                     const savedLoc = list.find(l => l.id === savedLocId);
                     setActiveLocation(savedLoc || list[0]);
                 }
@@ -34,15 +41,17 @@ export const LocationProvider = ({ children }) => {
         };
 
         fetchLocations();
-    }, []);
+        return () => { active = false; };
+    }, [showMenu]);
 
     // 2. Seçili Lokasyona Göre Envanter Dinle
     useEffect(() => {
-        if (!activeLocation || !db) return;
+        if (!showMenu || !activeLocation || !db) return;
 
         // Seçimi kaydet
-        localStorage.setItem("beecup_active_location", activeLocation.id);
+        try { localStorage.setItem("beecup_active_location", activeLocation.id); } catch { /* optional */ }
 
+        setInventory(activeLocation.inventory || {});
         const locationRef = doc(db, "locations", activeLocation.id);
 
         // Real-time listener
@@ -56,7 +65,7 @@ export const LocationProvider = ({ children }) => {
         });
 
         return () => unsubscribe();
-    }, [activeLocation]);
+    }, [activeLocation, showMenu]);
 
     const selectLocation = (loc) => {
         setActiveLocation(loc);

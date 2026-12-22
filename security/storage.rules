@@ -1,0 +1,15 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function owner() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email == 'info@beecupco.com';
+    }
+    match /products/{image} {
+      allow get: if true;
+      allow list, delete: if owner();
+      allow create, update: if owner() && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+  }
+}

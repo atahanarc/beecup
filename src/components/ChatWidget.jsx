@@ -3,15 +3,30 @@ import React, { useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import { MessageCircle, X, Send, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { answer, getMenu, subscribeMenu } from '../services/aiService';
+import { CONFIG, useAppContext } from '../context/AppContext';
+import { loadProducts } from '../services/catalogue';
+import { recommend } from '../services/suggestions';
+import { answer, getMenu, subscribeMenu, setMenu } from '../services/aiService';
 
 const ChatWidget = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState([
-        { id: 1, text: "Selam! 👋 Fiyat ve içerik için bir ürün adı yazabilirsin.", sender: 'bot' }
+        { id: 1, text: "Selam! 👋 Ürün adı, bütçe veya kategori yaz. Menüden birlikte seçelim.", sender: 'bot' }
     ]);
     const [input, setInput] = useState("");
     const menu = useSyncExternalStore(subscribeMenu, getMenu);
+    const { user } = useAppContext();
+    const [thinking, setThinking] = useState(false);
+    const canRank = import.meta.env.VITE_GEMINI_FREE_VERIFIED === 'true' &&
+        Boolean(import.meta.env.VITE_APPCHECK_SITE_KEY) &&
+        user?.emailVerified && user.email === CONFIG.adminEmail;
+    useEffect(() => {
+        if (!isOpen) return;
+        let active = true;
+        loadProducts().then(rows => { if (active) setMenu(rows); })
+            .catch(() => { if (active && getMenu() === null) setMenu([]); });
+        return () => { active = false; };
+    }, [isOpen]);
     const messagesEndRef = useRef(null);
 
     const scrollToBottom = () => {
@@ -22,14 +37,28 @@ const ChatWidget = () => {
         scrollToBottom();
     }, [messages, isOpen, menu]);
 
-    const handleSend = () => {
-        const question = input.trim();
+    const handleSend = async (choice) => {
+        const question = choice || input.trim();
+        if (choice === 'Öğle önerisi' || choice === 'Gemini ile seç') {
+            if (thinking || !menu?.length) return;
+            const useModel = choice === 'Gemini ile seç' && canRank;
+            setThinking(true);
+            const id = Date.now();
+            setMessages(prev => [...prev.slice(-38),
+                {id, text:question, sender:'user'}, {id:id+1, text:'Menüye bakıyorum…',sender:'bot'}]);
+            try {
+                const reply = await recommend(menu, useModel
+                    ? fields => import('../services/aiRanking').then(m=>m.rankLunch(fields)) : null);
+                setMessages(prev => prev.map(row=>row.id === id+1 ? {...row,text:reply} : row));
+            } finally { setThinking(false); }
+            return;
+        }
         if (!question) return;
         setMessages(prev => [...prev.slice(-38),
             { id: Date.now(), text: question, sender: 'user' },
             { id: Date.now() + 1, question, sender: 'bot' }
         ]);
-        setInput("");
+        if (!choice) setInput("");
     };
 
     return (
@@ -56,7 +85,7 @@ const ChatWidget = () => {
                                     </p>
                                 </div>
                             </div>
-                            <button onClick={() => setIsOpen(false)} className="hover:bg-white/10 p-1 rounded-lg transition-colors">
+                            <button aria-label="Asistanı kapat" onClick={() => setIsOpen(false)} className="hover:bg-white/10 p-1 rounded-lg transition-colors">
                                 <X size={20} />
                             </button>
                         </div>
@@ -73,7 +102,7 @@ const ChatWidget = () => {
                                     </div>
                                 </div>
                             ))}
-                            {menu === null && (
+                            {menu?.length === 0 && (
                                 <Link to="/menu" className="block text-sm underline text-green-900">
                                     Menüyü aç ve fiyatları yükle
                                 </Link>
@@ -83,6 +112,11 @@ const ChatWidget = () => {
 
                         {/* INPUT */}
                         <div className="p-3 bg-white border-t border-gray-100">
+                            <div className="flex flex-wrap gap-1.5 mb-2">
+                                {['250 TL altı','En ucuz wrap',canRank ? 'Gemini ile seç' : 'Öğle önerisi'].map(text =>
+                                    <button key={text} type="button" disabled={thinking || !menu?.length} onClick={()=>handleSend(text)}
+                                        className="text-xs font-medium px-2.5 py-2 rounded-full bg-[#eff4dc] text-[#294a1b] hover:bg-[#ecf39e] disabled:opacity-50">{text}</button>)}
+                            </div>
                             <form
                                 onSubmit={(e) => { e.preventDefault(); handleSend(); }}
                                 className="flex gap-2"
@@ -92,10 +126,10 @@ const ChatWidget = () => {
                                     value={input}
                                     onChange={(e) => setInput(e.target.value)}
                                     placeholder="Ürün adı veya kategori..."
-                                    className="flex-1 bg-gray-100 border-none rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-[#4F772D]/20 outline-none text-gray-700"
+                                    className="min-w-0 flex-1 bg-gray-100 border-none rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-[#4F772D]/20 outline-none text-gray-700"
                                 />
                                 <button
-                                    type="submit"
+                                    type="submit" aria-label="Gönder"
                                     disabled={!input.trim()}
                                     className="bg-[#132A13] text-white p-2 rounded-xl hover:bg-[#4F772D] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 >

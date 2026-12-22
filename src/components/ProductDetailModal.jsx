@@ -1,3 +1,4 @@
+import { trackProduct } from '../services/metrics';
 import React, { useRef, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -27,6 +28,13 @@ function nutritionRows(product) {
 
 export default function ProductDetailModal({product, onClose, inBeeBul = false}) {
   const ref = useRef(null);
+  const tracked = useRef(null);
+  useEffect(() => {
+    if (tracked.current !== product) {
+      tracked.current = product;
+      trackProduct(product);
+    }
+  }, [product]);
   const [plated,setPlated] = useState(true);
   useEffect(() => {
     const dialog = ref.current;

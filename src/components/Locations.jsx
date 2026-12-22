@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { MapPin, Loader2, Info, Search, Smartphone, MessageSquare, X, ArrowUpRight } from 'lucide-react';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import { productImage, imageError } from '../services/productImage';
-import { collection, getDocs } from 'firebase/firestore';
-import { db } from '../firebase';
+import { loadProducts, loadVenues } from '../services/catalogue';
+import { directions } from '../services/geo';
+import { trackPlace } from '../services/metrics';
 import StoreMap from './StoreMap';
 import StockList from './StockList';
 import { buildPlans, searchKey } from '../services/venuePlans';
@@ -12,16 +13,13 @@ import { AnimatePresence } from 'framer-motion';
 import ProductDetailModal from './ProductDetailModal';
 
 function VenueLink({ location }) {
-    const { latitude, longitude, name, district, city } = location;
-    const coordinates = [latitude, longitude].map(n => parseFloat(n));
-    const query = coordinates.every(Number.isFinite)
-        ? coordinates.join(',') : [name, district, city].filter(Boolean).join(', ');
+    const { name } = location;
     return (
-        <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query)}
-            target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}
-            aria-label={name + ' konumunu Google Haritalar’da aç'}
-            className="ml-auto inline-flex items-center gap-1.5 px-3 py-3 rounded-full text-sm font-bold text-[#36551F] hover:bg-[#F7F9F4]">
-            Haritada aç <ArrowUpRight size={16} />
+        <a href={directions(location)} target="_blank" rel="noopener noreferrer"
+            onClick={event => { event.stopPropagation(); trackPlace('directions', location); }}
+            aria-label={name + ' için Google Haritalar’da yol tarifi'}
+            className="ml-auto inline-flex items-center gap-1.5 py-3 px-1 text-sm font-bold text-[#36551F] hover:underline">
+            Yol tarifi <ArrowUpRight size={16} />
         </a>
     );
 }
@@ -54,9 +52,16 @@ const Locations = ({ showFooterPromos = false }) => {
     const [searchTerm, setSearchTerm] = useState("");
 
     const itemRefs = useRef({});
+    const fromMap = useRef(false);
+    function choose(loc, map = false) {
+        fromMap.current = map;
+        if (loc && selectedLocation?.id !== loc.id) trackPlace('select',loc);
+        setSelectedLocation(loc);
+    }
 
     // Seçilen kartı ortala
     useEffect(() => {
+        if (fromMap.current && !window.matchMedia("(min-width: 1024px)").matches) return;
         if (selectedLocation && itemRefs.current[selectedLocation.id]) {
             itemRefs.current[selectedLocation.id].scrollIntoView({
                 behavior: 'smooth',
@@ -67,38 +72,25 @@ const Locations = ({ showFooterPromos = false }) => {
     }, [selectedLocation]);
 
     useEffect(() => {
+        let mounted = true;
         const fetchLocations = async () => {
             try {
-                if (!db) throw new Error('Veritabanı bağlantısı yok.');
-                // 1. Ürünleri Çek (Gerçek Veri)
-                const productsSnap = await getDocs(collection(db, "products"));
-                const productsList = productsSnap.docs.map(d => ({
-                    id: d.id,
-                    ...d.data(),
-                    category: d.data().cat || "Diğer" // StockList 'category' bekliyor
-                }));
-
+                const [rows, venues] = await Promise.all([loadProducts(), live ? loadVenues() : []]);
+                if (!mounted) return;
+                const productsList = rows.map(row => ({...row, category: row.cat || 'Diğer'}));
                 setProducts(productsList);
                 if (!live) {
                     setLocations(buildPlans(productsList));
                     return;
                 }
 
-                // 2. Lokasyonları Çek
-                const snapshot = await getDocs(collection(db, "locations"));
-
-                // 3. Her lokasyonun stoğunu çek
-                // 3. Her lokasyonun stoğunu işle
-                const data = snapshot.docs.map(docSnap => {
-                    const locData = { id: docSnap.id, ...docSnap.data() };
-
-                    // Mobil ile aynı: Inventory direkt doküman içinde
+                const data = venues.map(locData => {
                     const stockMap = locData.inventory || {};
 
                     // Ürün listesini stok bilgisiyle birleştir
                     const realInventory = productsList.map(p => ({
                         ...p,
-                        count: stockMap[p.id] !== undefined ? stockMap[p.id] : 0,
+                        count: Math.max(0, Number(stockMap[p.id]) || 0),
                     }));
 
                     // Toplam stok durumu
@@ -114,27 +106,29 @@ const Locations = ({ showFooterPromos = false }) => {
 
                 setLocations(data);
             } catch (error) {
+                if (!mounted) return;
                 setLoadError(true);
                 console.error("Lokasyon hatası:", error);
             } finally {
-                setLoading(false);
+                if (mounted) setLoading(false);
             }
         };
 
         fetchLocations();
-    }, []);
+        return () => { mounted = false; };
+    }, [live]);
 
     const uniqueDistricts = ["Tümü", ...new Set(locations.map(l => l.district).filter(Boolean))];
 
     // Listeyi Filtrele
-    const filteredLocations = locations.filter(loc => {
+    const filteredLocations = useMemo(() => locations.filter(loc => {
         const districtMatch = filterDistrict === "Tümü" || loc.district === filterDistrict;
         const searchMatch = [loc.name, loc.city, loc.district, loc.description]
             .some(field => searchKey(field).includes(searchKey(searchTerm)));
         const productMatch = !productId || ((!live || loc.status === 'active') &&
             loc.inventory.some(item => matchesProduct(item) && (!live || item.count > 0)));
         return districtMatch && searchMatch && productMatch;
-    });
+    }), [locations, filterDistrict, searchTerm, productId, live]);
 
     if (loading) {
         return (
@@ -214,14 +208,14 @@ const Locations = ({ showFooterPromos = false }) => {
                                         <div
                                             key={loc.id}
                                             ref={(el) => (itemRefs.current[loc.id] = el)}
-                                            onClick={() => setSelectedLocation(selectedLocation?.id === loc.id ? null : loc)}
+                                            onClick={() => choose(selectedLocation?.id === loc.id ? null : loc)}
                                             className={`scroll-mt-20 lg:scroll-mt-1 min-w-0 border rounded-2xl p-3 sm:p-5 transition-all group bg-white shadow-sm hover:shadow-md cursor-pointer ${selectedLocation?.id === loc.id ? 'sm:col-span-2 border-[#4F772D] ring-1 ring-[#4F772D] bg-green-50' : 'border-gray-200 hover:border-[#4F772D]'}`}
                                         >
                                             <div className="flex flex-wrap gap-1 justify-between items-center mb-3">
                                                 <div className="bg-[#F7F9F4] p-2.5 rounded-full text-[#132A13] group-hover:bg-[#4F772D] group-hover:text-white transition-colors">
                                                     <MapPin size={20} />
                                                 </div>
-                                                {productId && <VenueLink location={loc} />}
+                                                <VenueLink location={loc} />
                                                 {(live || owner) && (<div className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${loc.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                                                     {loc.status === 'active' ? 'Aktif' : 'Bakımda'}
                                                 </div>)}
@@ -252,13 +246,13 @@ const Locations = ({ showFooterPromos = false }) => {
                     </div>
 
                     {/* Product results use direct map links. Keep the regular BeeBul map for browsing. */}
-                    {!productId && <div className="lg:col-span-5 relative">
-                        <div className="sticky top-24 h-[600px] rounded-2xl overflow-hidden shadow-lg border border-gray-200">
+                    {!productId && <div className="lg:col-span-5 relative min-w-0 order-first lg:order-last">
+                        <div className="sticky top-24 h-[340px] sm:h-[400px] lg:h-[600px] rounded-2xl overflow-hidden shadow-lg border border-gray-200">
                             <StoreMap
                                 locations={filteredLocations}
                                 focusedLocation={selectedLocation}
                                 menuOnly={!live && !owner}
-                                onMarkerClick={setSelectedLocation}
+                                onMarkerClick={loc => choose(loc, true)}
                             />
                         </div>
                     </div>}

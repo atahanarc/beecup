@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email == 'info@beecupco.com';
+    }
+    function self(uid) { return request.auth != null && request.auth.uid == uid; }
+    function text(value, limit) { return value is string && value.size() > 0 && value.size() <= limit; }
+    function email(value) { return text(value,254) && value.matches('^[^ @]+@[^ @]+[.][^ @]+$'); }
+
+    // Public documents must only contain catalogue or venue data.
+    match /products/{id} {
+      allow read: if true;
+      allow write: if owner();
+    }
+    match /locations/{id} {
+      allow read: if true;
+      allow write: if owner();
+    }
+
+    match /users/{uid} {
+      allow get: if self(uid) || owner();
+      allow list: if owner();
+      allow create: if self(uid) && signup(request.resource.data);
+      allow update: if self(uid) && profileEdit(request.resource.data);
+      function signup(d) {
+        return d.keys().hasOnly(['fullName','email','phone','birthDate','allowSms','allowEmail','points','balance','createdAt'])
+          && d.email is string && d.email.lower() == request.auth.token.email.lower()
+          && text(d.fullName,120) && d.phone is string && d.phone.size() <= 32
+          && text(d.birthDate,40) && text(d.createdAt,40)
+          && d.allowSms is bool && d.allowEmail is bool && d.points == 50 && d.balance == 0;
+      }
+      function profileEdit(d) {
+        return d.diff(resource.data).affectedKeys().hasOnly(['fullName','phone','allowSms','allowEmail'])
+          && text(d.fullName,120) && d.phone is string && d.phone.size() <= 32
+          && d.get('allowSms',false) is bool && d.get('allowEmail',false) is bool;
+      }
+    }
+
+    function feedback(d) {
+      return d.keys().hasOnly(['name','email','message','createdAt']) && text(d.name,120)
+        && email(d.email) && text(d.message,4000) && d.createdAt is timestamp;
+    }
+    match /feedback/{id} {
+      allow create: if feedback(request.resource.data);
+      allow read, delete: if owner();
+    }
+    match /feedbacks/{id} {
+      allow create: if feedback(request.resource.data);
+      allow read, delete: if owner();
+    }
+    match /office_requests/{id} {
+      allow create: if office(request.resource.data);
+      allow read, delete: if owner();
+      function office(d) {
+        return d.keys().hasOnly(['company','contact','email','phone','employees','district','createdAt'])
+          && text(d.company,200) && text(d.contact,120) && email(d.email) && text(d.phone,32)
+          && d.get('employees','') is string && d.get('employees','').size() <= 10
+          && d.get('district','') is string && d.get('district','').size() <= 120 && d.createdAt is timestamp;
+      }
+    }
+  }
+}

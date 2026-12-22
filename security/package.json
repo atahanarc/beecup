@@ -1,0 +1,12 @@
+{
+  "name": "beecup-emulator-tests",
+  "private": true,
+  "scripts": {
+    "test": "firebase emulators:exec --project demo-beecup --only firestore,storage \"node --test firestore.test.mjs storage.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
+    "firebase": "12.19.0",
+    "firebase-tools": "14.27.0"
+  }
+}

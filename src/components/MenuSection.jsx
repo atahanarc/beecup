@@ -1,8 +1,7 @@
 import { productImage, imageError } from '../services/productImage';
 import React, { useState, useEffect } from 'react';
 import { Loader2, Check, ArrowUpRight } from 'lucide-react';
-import { collection, getDocs, query } from 'firebase/firestore';
-import { db } from '../firebase';
+import { loadProducts } from '../services/catalogue';
 import { useStoreLocation } from '../context/LocationContext';
 
 import { setMenu } from '../services/aiService';
@@ -17,17 +16,9 @@ const MenuSection = ({ onProductSelect }) => {
   useEffect(() => {
     let active = true;
     const fetchProducts = async () => {
-      if (!db) {
-        setMenu([]);
-        setError("Veritabanı bağlantısı yok.");
-        setLoading(false);
-        return;
-      }
       try {
-        const q = query(collection(db, "products"));
-        const querySnapshot = await getDocs(q);
+        const productsData = await loadProducts();
         if (!active) return;
-        const productsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         // Legacy category spelling. Leave the stored record unchanged.
         setProducts(productsData.map(p => p.cat === "Wrapaaa" ? {...p, cat:"Wrap"} : p));
         setMenu(productsData);

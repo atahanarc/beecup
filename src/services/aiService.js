@@ -1,4 +1,5 @@
-// Only reuse the public menu loaded by MenuSection. No keys or network calls.
+import { guideReply } from './guide.js';
+// Chat questions are handled locally against the public menu.
 let menu = null;
 const listeners = new Set();
 export function subscribeMenu(listener) {
@@ -9,7 +10,11 @@ export const getMenu = () => menu;
 export function setMenu(items) {
   menu = items === null ? null : items
     .filter(p => typeof p?.name === 'string' && p.name.trim())
-    .map(({ name, price, desc, cat }) => ({ name, price, desc, cat }));
+    .map(({ name, price, desc, cat, kcal, macros }) => ({
+      name, price, desc, cat: cat === 'Wrapaaa' ? 'Wrap' : cat,
+      ...(['number','string'].includes(typeof kcal) && {kcal}),
+      ...(['number','string'].includes(typeof macros?.protein) && {macros:{protein: macros.protein}})
+    }));
   for (const listener of listeners) listener();
 }
 
@@ -24,6 +29,8 @@ function label(p) {
 }
 
 export function answer(question, items) {
+  const guided = guideReply(question, items);
+  if (guided) return guided;
   const q = normalize(question);
   if (/alerj|allerj|gluten|laktoz|intolerans|guvenli mi|yiyebilir|capraz bulas/.test(q))
     return 'Menü açıklaması alerjenleri veya çapraz bulaşma riskini doğrulamaz. Ürün etiketini kontrol et ve gerekirse info@beecupco.com adresinden bilgi al.';

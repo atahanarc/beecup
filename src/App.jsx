@@ -1,9 +1,9 @@
 import React, { useEffect } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { Helmet, HelmetProvider } from 'react-helmet-async';
-import { AppProvider, CONFIG } from './context/AppContext';
+import { AppProvider } from './context/AppContext';
 import { LocationProvider } from './context/LocationContext';
-import ReactGA from "react-ga4";
+import { pageView } from './services/metrics';
 
 // --- BİLEŞENLER ---
 import Navbar from './components/Navbar';
@@ -25,11 +25,12 @@ const SeoAndAnalytics = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (CONFIG.gaMeasurementId) {
-      ReactGA.initialize(CONFIG.gaMeasurementId);
-      ReactGA.send({ hitType: "pageview", page: location.pathname });
-    }
   }, [location]);
+
+  useEffect(() => {
+    const id = window.setTimeout(pageView, 0);
+    return () => clearTimeout(id);
+  }, [location.pathname]);
 
   return (
     <Helmet>
@@ -41,16 +42,17 @@ const SeoAndAnalytics = () => {
 import ChatWidget from './components/ChatWidget';
 
 const MainLayout = () => {
+  const admin = useLocation().pathname === '/admin';
   return (
     <div className="min-h-screen bg-[#F7F9F4] text-[#132A13] font-sans">
-      <Navbar />
+      {!admin && <Navbar />}
       <SeoAndAnalytics />
 
       <AuthModal />
       <OfficeRequestModal />
       <FeedbackModal />
       <LegalModal />
-      <ChatWidget />
+      {!admin && <ChatWidget />}
 
       <main className="flex-grow pt-0">
         <Routes>
@@ -65,7 +67,7 @@ const MainLayout = () => {
         </Routes>
       </main>
 
-      <Footer />
+      {!admin && <Footer />}
     </div>
   );
 };

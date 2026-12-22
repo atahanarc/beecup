@@ -1,3 +1,4 @@
+import { clearCatalogue } from '../services/catalogue';
 import { productImage, imageError } from '../services/productImage';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -11,6 +12,21 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'; // YENİ: S
 // --- SANTRAL BAĞLANTILARI ---
 import { db, auth, storage } from '../firebase'; // YENİ: Storage eklendi
 import { CONFIG } from '../context/AppContext';
+
+const Insights = React.lazy(() => import('./Insights'));
+const gallery = Object.keys(import.meta.glob('/public/yemekler/*.{jpg,png,jpeg,webp,JPG,PNG}',{query:'?url',import:'default'}));
+
+function Gallery({label, onPick}) {
+    if (!gallery.length) return null;
+    return <select aria-label={label+' için galeriden seç'} className="w-full min-w-0 rounded-lg border p-2 text-xs bg-white" value=""
+        onChange={event => {if (event.target.value) onPick(event.target.value);}}>
+        <option value="">Galeriden seç</option>
+        {gallery.map(path => {
+            const name = path.split('/').pop();
+            return <option key={path} value={'https://www.beecupco.com/yemekler/'+encodeURIComponent(name)}>{name.replace(/\.[^.]*$/, '')}</option>;
+        })}
+    </select>;
+}
 
 const AdminPage = () => {
     const navigate = useNavigate();
@@ -56,7 +72,7 @@ const AdminPage = () => {
                 alert("Lütfen önce giriş yapın.");
                 navigate('/');
             } else if (currentUser.email !== CONFIG.adminEmail) {
-                console.log("Yetkisiz Giriş:", currentUser.email);
+
                 alert("Bu alana giriş yetkiniz yok!");
                 navigate('/');
             } else {
@@ -69,6 +85,7 @@ const AdminPage = () => {
 
     // --- VERİ ÇEKME ---
     const fetchAllData = async () => {
+        clearCatalogue();
         setLoading(true);
         if (!db) return;
         try {
@@ -173,6 +190,7 @@ const AdminPage = () => {
                 lastStockUpdate: new Date().toISOString()
             });
 
+            clearCatalogue('locations');
             // Local state'i de güncelle ki ekranda eski kalmasın
             setLocations(prev => prev.map(loc =>
                 loc.id === selectedLocationId ? { ...loc, inventory: stockMap } : loc
@@ -266,39 +284,46 @@ const AdminPage = () => {
                 </div>
             </div>
 
-            <div className="max-w-6xl mx-auto px-6">
+            <div className="max-w-6xl mx-auto px-4 md:px-6">
 
                 {/* TAB MENÜSÜ */}
-                <div className="flex gap-4 mb-8 border-b border-gray-200 pb-1 overflow-x-auto">
+                <div className="grid grid-cols-2 md:flex gap-2 md:gap-4 mb-6 border-b border-gray-200 pb-1">
                     <button
                         onClick={() => handleTabChange('products')}
-                        className={`pb-3 px-4 font-bold text-lg whitespace-nowrap transition-all ${activeTab === 'products' ? 'text-[#4F772D] border-b-4 border-[#4F772D]' : 'text-gray-400 hover:text-gray-600'}`}
+                        className={`py-2 px-1 md:px-4 font-bold text-sm md:text-lg md:whitespace-nowrap transition-all ${activeTab === 'products' ? 'text-[#4F772D] border-b-4 border-[#4F772D]' : 'text-gray-400 hover:text-gray-600'}`}
                     >
                         Ürünler ({products.length})
                     </button>
                     <button
                         onClick={() => handleTabChange('locations')}
-                        className={`pb-3 px-4 font-bold text-lg whitespace-nowrap transition-all ${activeTab === 'locations' ? 'text-[#4F772D] border-b-4 border-[#4F772D]' : 'text-gray-400 hover:text-gray-600'}`}
+                        className={`py-2 px-1 md:px-4 font-bold text-sm md:text-lg md:whitespace-nowrap transition-all ${activeTab === 'locations' ? 'text-[#4F772D] border-b-4 border-[#4F772D]' : 'text-gray-400 hover:text-gray-600'}`}
                     >
                         Lokasyonlar ({locations.length})
                     </button>
                     <button
                         onClick={() => handleTabChange('inventory')}
-                        className={`pb-3 px-4 font-bold text-lg whitespace-nowrap transition-all ${activeTab === 'inventory' ? 'text-[#4F772D] border-b-4 border-[#4F772D]' : 'text-gray-400 hover:text-gray-600'}`}
+                        className={`py-2 px-1 md:px-4 font-bold text-sm md:text-lg md:whitespace-nowrap transition-all ${activeTab === 'inventory' ? 'text-[#4F772D] border-b-4 border-[#4F772D]' : 'text-gray-400 hover:text-gray-600'}`}
                     >
-                        Stok Yönetimi 📦
+                        Stok Yönetimi
+                    </button>
+                    <button onClick={() => handleTabChange('insights')}
+                        className={'py-2 px-1 md:px-4 font-bold text-sm md:text-lg md:whitespace-nowrap ' + (activeTab === 'insights' ? 'text-[#4F772D] border-b-4 border-[#4F772D]' : 'text-gray-400 hover:text-gray-600')}>
+                        Analizler
                     </button>
                 </div>
+                {activeTab === 'insights' && <React.Suspense fallback={<p>Analizler yükleniyor…</p>}>
+                    <Insights products={products} locations={locations}/>
+                </React.Suspense>}
 
                 {/* BAŞLIK & EKLE BUTONU (Inventory dışındaki tablar için) */}
-                {activeTab !== 'inventory' && (
+                {activeTab !== 'inventory' && activeTab !== 'insights' && (
                     <div className="flex justify-between items-center mb-6">
-                        <h1 className="text-2xl font-bold text-gray-800">
+                        <h1 className="text-lg sm:text-2xl font-bold text-gray-800">
                             {activeTab === 'products' ? 'Ürün Yönetimi' : 'Lokasyon Yönetimi'}
                         </h1>
                         <button
                             onClick={() => { setIsAdding(!isAdding); setEditingId(null); setFormData(activeTab === 'products' ? productInitial : locationInitial); }}
-                            className={`px-5 py-3 rounded-xl font-bold flex items-center gap-2 shadow-md transition-all ${isAdding ? 'bg-gray-600 text-white' : 'bg-[#4F772D] text-white hover:bg-[#3E6024]'}`}
+                            className={`px-3 sm:px-5 py-3 rounded-xl font-bold text-sm sm:text-base flex items-center gap-2 shadow-md transition-all ${isAdding ? 'bg-gray-600 text-white' : 'bg-[#4F772D] text-white hover:bg-[#3E6024]'}`}
                         >
                             {isAdding ? <><X size={20} /> İptal</> : <><Plus size={20} /> {activeTab === 'products' ? 'Yeni Ürün' : 'Yeni Lokasyon'}</>}
                         </button>
@@ -367,7 +392,7 @@ const AdminPage = () => {
 
 
                 {/* --- FORM ALANI (Ürün/Lokasyon Ekleme) --- */}
-                {isAdding && activeTab !== 'inventory' && (
+                {isAdding && activeTab !== 'inventory' && activeTab !== 'insights' && (
                     <div className="bg-white p-8 rounded-3xl shadow-xl mb-10 border border-gray-200 animate-in fade-in slide-in-from-top-4">
                         <div className="flex justify-between items-center mb-6 pb-4 border-b border-gray-100">
                             <h2 className="text-xl font-bold text-[#132A13] flex items-center gap-2">
@@ -410,7 +435,8 @@ const AdminPage = () => {
                                         <div>
                                             <label className="text-[10px] font-bold text-blue-500 uppercase ml-1">Paket Görseli</label>
                                             <div className="flex flex-col gap-2">
-                                                <input
+                                                <Gallery label="Paket" onPick={url=>setFormData(prev=>({...prev, imgPackaged:url}))}/>
+                                                {import.meta.env.VITE_STORAGE_UPLOADS === 'true' && <input
                                                     type="file"
                                                     accept="image/*"
                                                     onChange={async (e) => {
@@ -420,7 +446,7 @@ const AdminPage = () => {
                                                         if (url) setFormData(prev => ({ ...prev, imgPackaged: url }));
                                                     }}
                                                     className="text-xs text-gray-500 file:mr-2 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-                                                />
+                                                />}
                                                 {/* Önizleme veya Manuel URL */}
                                                 <input
                                                     value={formData.imgPackaged}
@@ -433,7 +459,8 @@ const AdminPage = () => {
                                         <div>
                                             <label className="text-[10px] font-bold text-blue-500 uppercase ml-1">Tabak Görseli</label>
                                             <div className="flex flex-col gap-2">
-                                                <input
+                                                <Gallery label="Tabak" onPick={url=>setFormData(prev=>({...prev, imgPlated:url}))}/>
+                                                {import.meta.env.VITE_STORAGE_UPLOADS === 'true' && <input
                                                     type="file"
                                                     accept="image/*"
                                                     onChange={async (e) => {
@@ -443,7 +470,7 @@ const AdminPage = () => {
                                                         if (url) setFormData(prev => ({ ...prev, imgPlated: url }));
                                                     }}
                                                     className="text-xs text-gray-500 file:mr-2 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-                                                />
+                                                />}
                                                 {/* Önizleme veya Manuel URL */}
                                                 <input
                                                     value={formData.imgPlated}
