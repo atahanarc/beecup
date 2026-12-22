@@ -1,6 +1,7 @@
 // src/pages/Home.jsx
 import React, { useState } from 'react';
 import Hero from '../components/Hero';
+import OfficeSection from '../components/OfficeSection';
 import FeedbackSection from '../components/FeedbackSection';
 import MenuSection from '../components/MenuSection';
 import ProductDetailModal from '../components/ProductDetailModal'; // Modalı çağırdık
@@ -32,6 +33,7 @@ const Home = () => {
             <MenuSection onProductSelect={setSelectedProduct} />
         </ScrollReveal>
 
+        <OfficeSection />
         <ScrollReveal><AppSection /></ScrollReveal>
         <ScrollReveal><Locations /></ScrollReveal>
         <ScrollReveal><FeedbackSection /></ScrollReveal>

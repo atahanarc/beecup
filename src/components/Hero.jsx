@@ -1,41 +1,26 @@
-import React from 'react';
-import { Leaf, Smartphone } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowLeft, ArrowRight, Leaf, Smartphone } from 'lucide-react';
+import { imageError } from '../services/productImage';
 
-const Hero = () => {
+const dishes = [
+  ['Çıtır Nohutlu Salata', 'Çıtır Nohutlu Tabak.jpg'],
+  ['Falafel & Humus Bowl', 'Falafel & Humus Bowl Tabak.jpg'],
+  ['Sezar Tavuk', 'Sezar Tavuk Tabak.jpg'],
+];
+
+export default function Hero() {
+  const [index, setIndex] = useState(0);
+  const [name, file] = dishes[index];
+  const move = step => setIndex(i => (i + step + dishes.length) % dishes.length);
+
   return (
-    <div className="relative h-[600px] md:h-[750px] w-full overflow-hidden flex items-center">
-      {/* 1. ARKA PLAN RESMİ (Senin Orijinal Fotoğrafın) */}
-      <div className="absolute inset-0">
-        <img 
-          src="https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&q=80&w=2000" 
-          className="w-full h-full object-cover" 
-          alt="BeeCup Taze Yemekler" 
-        />
-        {/* Yazıların okunması için soldan sağa karartma efekti */}
-        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/40 to-transparent" />
-      </div>
-
-      {/* 2. İÇERİK */}
-      <div className="relative z-10 max-w-7xl mx-auto px-6 w-full text-white mt-10">
-        <div className="max-w-2xl">
-          {/* Üst Etiket */}
-          <div className="inline-flex items-center gap-2 bg-[#4F772D] px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest mb-6 shadow-xl border border-white/10">
-            <Leaf size={14} /> İstanbul'un En Taze Ağı
-          </div>
-          
-          {/* Ana Başlık */}
-          <h1 className="text-5xl md:text-7xl font-bold leading-tight mb-6 font-serif drop-shadow-lg">
-            Doğal Lezzet,<br/>
-            <span className="text-[#ECF39E]">Anında Seninle.</span>
-          </h1>
-          
-          {/* Açıklama */}
-          <p className="text-xl text-gray-200 mb-10 max-w-lg font-medium drop-shadow-md leading-relaxed">
-            Sıra bekleme derdi bitti. En taze bowl ve salatalar, BeeCup akıllı otomatlarıyla şehrin kalbinde.
-          </p>
-          
-          {/* Butonlar */}
-          <div className="flex gap-4">
+    <section className="bc-hero" aria-labelledby="bc-headline">
+      <div className="bc-hero-inner">
+        <div className="bc-hero-copy">
+          <p className="bc-eyebrow"><Leaf size={18} /> Şehrin en taze molası</p>
+          <h1 id="bc-headline" className="font-serif">Doğal Lezzet,<br/><em>Anında Seninle.</em></h1>
+          <p className="bc-intro">Toplantı arasında, ders çıkışında, yoldayken. BeeCup akıllı otomatından bowl, salata ya da wrap seç, molanın tadını çıkar.</p>
+          <div className="bc-hero-actions">
             <button className="bg-[#4F772D] hover:bg-[#3E6024] text-white px-8 py-4 rounded-full font-bold inline-flex items-center gap-3 transition-all hover:scale-105 shadow-xl border border-white/20">
                 <Smartphone size={20} /> Uygulamayı İndir
             </button>
@@ -44,9 +29,16 @@ const Hero = () => {
             </a>
           </div>
         </div>
+        <figure className="bc-showcase" aria-label="BeeCup menüsünden">
+          <img key={file} src={'/yemekler/' + encodeURIComponent(file)} alt={name + ', tabakta ve BeeCup kavanozunda'}
+            width="640" height="640" fetchpriority="high" onError={imageError} />
+          <figcaption>
+            <button type="button" aria-label="Önceki ürün" onClick={() => move(-1)}><ArrowLeft size={19}/></button>
+            <strong aria-live="polite" aria-atomic="true">{name}</strong>
+            <button type="button" aria-label="Sonraki ürün" onClick={() => move(1)}><ArrowRight size={19}/></button>
+          </figcaption>
+        </figure>
       </div>
-    </div>
+    </section>
   );
-};
-
-export default Hero;
+}

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, Loader2, Briefcase, Users, MapPin, FileText, Info, CheckCircle, MessageSquare } from 'lucide-react';
+import { X, Loader2, Briefcase, ArrowRight, FileText, Info, CheckCircle, MessageSquare } from 'lucide-react';
 
 // --- BAĞLANTILAR ---
 import { auth, db } from '../firebase';
@@ -208,138 +208,127 @@ export const AuthModal = () => {
     );
 };
 
-// --- 2. KURUMSAL TALEP MODALI (Full Form & Validation) ---
+// --- 2. KURUMSAL TALEP MODALI ---
+const officeFields = [
+    { name: 'company', label: 'Firma adı', autoComplete: 'organization', required: true },
+    { name: 'contact', label: 'Yetkili', autoComplete: 'name', required: true },
+    { name: 'email', label: 'E-posta', type: 'email', autoComplete: 'email', required: true },
+    { name: 'phone', label: 'Telefon', type: 'tel', autoComplete: 'tel', required: true },
+    { name: 'employees', label: 'Çalışan sayısı', type: 'number', min: 1, step: 1, inputMode: 'numeric' },
+    { name: 'district', label: 'Semt / İlçe', autoComplete: 'address-level2' }
+];
+
+async function submitOfficeRequest(data) {
+    const requests = [];
+    if (db) {
+        requests.push(addDoc(collection(db, 'office_requests'), { ...data, createdAt: new Date() }));
+    }
+    const { serviceId, templateFeedback, publicKey } = CONFIG.emailJs;
+    if (publicKey) {
+        requests.push(emailjs.send(serviceId, templateFeedback, {
+            from_name: `${data.contact} (${data.company})`,
+            from_email: data.email,
+            message: `KURUMSAL TALEP\nÇalışan: ${data.employees || '—'}\nBölge: ${data.district || '—'}\nTel: ${data.phone}`,
+            to_email: CONFIG.adminEmail
+        }, publicKey));
+    }
+    // A saved lead must not be submitted twice if the notification fails.
+    await Promise.any(requests);
+}
+
 export const OfficeRequestModal = () => {
     const { isOfficeModalOpen, setIsOfficeModalOpen } = useAppContext();
-    const [formData, setFormData] = useState({ company: '', contact: '', email: '', phone: '', employees: '', district: '' });
-    const [status, setStatus] = useState(null); // null, 'loading', 'success', 'error'
+    const ref = useRef(null);
+    const [status, setStatus] = useState('idle');
+    const pending = status === 'loading';
+
+    useEffect(() => {
+        if (!isOfficeModalOpen) return;
+        const dialog = ref.current;
+        const previous = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        dialog.showModal();
+        return () => {
+            dialog.close();
+            document.body.style.overflow = previous;
+        };
+    }, [isOfficeModalOpen]);
 
     if (!isOfficeModalOpen) return null;
 
-    const handleSubmit = async () => {
-        // Validation: Boş alan kontrolü
-        if (!formData.company || !formData.email || !formData.phone) {
-            alert("Lütfen zorunlu alanları doldurunuz.");
-            return;
-        }
+    function close() {
+        setIsOfficeModalOpen(false);
+        if (!pending) setStatus('idle');
+    }
 
+    async function handleSubmit(event) {
+        event.preventDefault();
+        if (pending) return;
+        const form = event.currentTarget;
+        const data = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+        for (const field of officeFields) {
+            const input = form.elements.namedItem(field.name);
+            if (field.required && !data[field.name]) {
+                input.setCustomValidity('Lütfen bu alanı doldurun.');
+            } else if (field.name === 'phone' && !/^\+?\d{10,15}$/.test(data.phone.replace(/[\s().-]/g, ''))) {
+                input.setCustomValidity('Telefon numaranızı alan koduyla birlikte girin.');
+            }
+            if (!input.reportValidity()) return;
+        }
         setStatus('loading');
         try {
-            // 1. Firestore'a Kaydet
-            if (db) {
-                await addDoc(collection(db, 'office_requests'), {
-                    ...formData,
-                    createdAt: new Date()
-                });
-            }
-
-            // 2. EmailJS ile Yöneticiye Bildirim Gönder
-            if (CONFIG.emailJs.publicKey) {
-                await emailjs.send(
-                    CONFIG.emailJs.serviceId,
-                    CONFIG.emailJs.templateFeedback, // Feedback şablonu kullanılabilir
-                    {
-                        from_name: `${formData.contact} (${formData.company})`,
-                        from_email: formData.email,
-                        message: `KURUMSAL TALEP: \nÇalışan: ${formData.employees}, \nBölge: ${formData.district}, \nTel: ${formData.phone}`,
-                        to_email: CONFIG.adminEmail
-                    },
-                    CONFIG.emailJs.publicKey
-                );
-            }
-
+            await submitOfficeRequest(data);
             setStatus('success');
-            // 3 saniye sonra kapat ve formu temizle
-            setTimeout(() => {
-                setStatus(null);
-                setIsOfficeModalOpen(false);
-                setFormData({ company: '', contact: '', email: '', phone: '', employees: '', district: '' });
-            }, 3000);
-
-        } catch (e) {
-            console.error("Talep Hatası:", e);
+        } catch {
             setStatus('error');
         }
-    };
+    }
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setIsOfficeModalOpen(false)}>
-            <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="bc-office bg-white rounded-[2rem] p-5 sm:p-8 w-full max-w-lg relative shadow-2xl max-h-[90dvh] overflow-y-auto overscroll-contain"
-                onClick={e => e.stopPropagation()}
-            >
-                <button onClick={() => setIsOfficeModalOpen(false)} className="absolute top-5 right-5 text-gray-400 hover:text-gray-600 transition-colors p-1 bg-gray-50 rounded-full">
-                    <X size={24} />
-                </button>
-
-                <div className="text-center mb-8 mt-2">
-                    <div className="w-16 h-16 bg-[#F0F5ED] rounded-full flex items-center justify-center text-[#4F772D] mx-auto mb-4 border border-[#4F772D]/20 shadow-sm">
-                        <Briefcase size={32} />
-                    </div>
-                    <h2 className="text-2xl font-bold text-[#132A13] font-serif">BeeCup'ı Ofisine İste</h2>
-                    <p className="text-gray-500 text-sm mt-1 max-w-xs mx-auto">Ofisiniz için sağlıklı, taze ve teknolojik otomat çözümü.</p>
-                </div>
-
+        <dialog ref={ref} aria-labelledby="bc-office-heading"
+            className="bc-dialog bc-office" onCancel={e => { e.preventDefault(); close(); }}
+            onClick={e => { if (e.target === ref.current) close(); }}>
+            <div className="relative bg-white p-5 sm:p-8">
+                <button type="button" aria-label="Kapat" onClick={close}
+                    className="absolute right-3 top-3 p-3 bg-gray-50 hover:bg-gray-100 rounded-full"><X size={20}/></button>
+                <p className="bc-eyebrow text-[#4F772D] mt-1 mb-4"><Briefcase size={18}/> Kurumsal</p>
                 {status === 'success' ? (
-                    <div className="text-center py-10">
-                        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                            <CheckCircle size={40} />
-                        </motion.div>
-                        <h3 className="text-2xl font-bold text-[#132A13] mb-2">Talebiniz Alındı!</h3>
-                        <p className="text-gray-500">En kısa sürede kurumsal ekibimiz sizinle iletişime geçecektir.</p>
+                    <div className="py-6 text-center" role="status">
+                        <CheckCircle className="mx-auto text-[#4F772D] mb-4" size={42} />
+                        <h2 id="bc-office-heading" className="font-serif font-bold text-3xl">Talebiniz alındı.</h2>
+                        <p className="text-stone-600 mt-3 mb-6">Ofisiniz için kurulum seçeneklerini görüşmek üzere sizinle iletişime geçeceğiz.</p>
+                        <button type="button" onClick={close} className="bc-primary">Tamam</button>
                     </div>
                 ) : (
-                    <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-1">
-                                <label className="text-xs font-bold text-gray-500 uppercase ml-1">Firma Adı*</label>
-                                <input type="text" className="w-full p-3 rounded-xl bg-gray-50 border border-gray-200 outline-none focus:border-[#4F772D] focus:bg-white transition-colors" value={formData.company} onChange={e => setFormData({ ...formData, company: e.target.value })} />
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-xs font-bold text-gray-500 uppercase ml-1">Yetkili*</label>
-                                <input type="text" className="w-full p-3 rounded-xl bg-gray-50 border border-gray-200 outline-none focus:border-[#4F772D] focus:bg-white transition-colors" value={formData.contact} onChange={e => setFormData({ ...formData, contact: e.target.value })} />
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-1">
-                                <label className="text-xs font-bold text-gray-500 uppercase ml-1">E-posta*</label>
-                                <input type="email" className="w-full p-3 rounded-xl bg-gray-50 border border-gray-200 outline-none focus:border-[#4F772D] focus:bg-white transition-colors" value={formData.email} onChange={e => setFormData({ ...formData, email: e.target.value })} />
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-xs font-bold text-gray-500 uppercase ml-1">Telefon*</label>
-                                <input type="tel" className="w-full p-3 rounded-xl bg-gray-50 border border-gray-200 outline-none focus:border-[#4F772D] focus:bg-white transition-colors" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })} />
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="relative space-y-1">
-                                <label className="text-xs font-bold text-gray-500 uppercase ml-1">Çalışan Sayısı</label>
-                                <div className="relative">
-                                    <Users size={16} className="absolute left-3 top-3.5 text-gray-400" />
-                                    <input type="number" className="w-full p-3 pl-10 rounded-xl bg-gray-50 border border-gray-200 outline-none focus:border-[#4F772D] focus:bg-white transition-colors" value={formData.employees} onChange={e => setFormData({ ...formData, employees: e.target.value })} />
-                                </div>
-                            </div>
-                            <div className="relative space-y-1">
-                                <label className="text-xs font-bold text-gray-500 uppercase ml-1">Semt / İlçe</label>
-                                <div className="relative">
-                                    <MapPin size={16} className="absolute left-3 top-3.5 text-gray-400" />
-                                    <input type="text" className="w-full p-3 pl-10 rounded-xl bg-gray-50 border border-gray-200 outline-none focus:border-[#4F772D] focus:bg-white transition-colors" value={formData.district} onChange={e => setFormData({ ...formData, district: e.target.value })} />
-                                </div>
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={handleSubmit}
-                            disabled={status === 'loading'}
-                            className="w-full bg-[#132A13] text-white py-4 rounded-xl font-bold hover:bg-black transition-all mt-4 flex justify-center items-center gap-2 shadow-lg hover:shadow-xl active:scale-[0.98]"
-                        >
-                            {status === 'loading' ? <><Loader2 className="animate-spin" size={20} /> Gönderiliyor...</> : "Talep Oluştur"}
-                        </button>
-                    </div>
+                    <>
+                        <h2 id="bc-office-heading" className="font-serif text-3xl font-bold tracking-tight">Ofisinize BeeCup gelsin.</h2>
+                        <p className="text-stone-600 text-sm mt-2 mb-5">İletişim bilgilerinizi bırakın, ofisiniz için uygun menü ve kurulum seçeneklerini konuşalım.</p>
+                        <form onSubmit={handleSubmit} aria-busy={pending}>
+                            <fieldset disabled={pending} className="grid grid-cols-2 gap-3 sm:gap-4">
+                                {officeFields.map(({label, name, type = 'text', required, ...attrs}) => (
+                                    <label key={name} className={'text-sm font-bold min-w-0 ' +
+                                        (type === 'email' || type === 'tel' ? 'col-span-2 sm:col-span-1' : '')}>
+                                        {label}{required ? ' *' : ''}
+                                        <input name={name} type={type} required={required} {...attrs}
+                                            className="block mt-1 p-3 w-full text-base font-normal border border-stone-300 rounded-xl bg-[#fafbf8] focus:outline-[#4F772D]"
+                                            onInput={e => e.currentTarget.setCustomValidity('')} />
+                                    </label>
+                                ))}
+                            </fieldset>
+                            <p className="text-xs text-stone-600 my-4">* Zorunlu alanlar</p>
+                            {status === 'error' && (
+                                <p role="alert" className="mb-4 text-sm text-red-800">
+                                    Talebiniz gönderilemedi. Tekrar deneyin veya <a href="mailto:info@beecupco.com" className="underline">info@beecupco.com</a> adresine yazın.
+                                </p>
+                            )}
+                            <button className="bc-primary w-full disabled:opacity-60" type="submit" disabled={pending}>
+                                {pending ? <><Loader2 className="animate-spin" size={20}/> Gönderiliyor…</> : <>Talep oluştur <ArrowRight size={18}/></>}
+                            </button>
+                        </form>
+                    </>
                 )}
-            </motion.div>
-        </div>
+            </div>
+        </dialog>
     );
 };
 

@@ -10,10 +10,10 @@ export default function StockList({inventory=[], locationName, menuOnly=false, o
   const selected = categories.includes(category) ? category : 'Tümü';
   const visible = items.filter(i=>selected === 'Tümü' || group(i) === selected);
   return <section onClick={e=>e.stopPropagation()} aria-label={locationName + ' menüsü'} className="mt-4 border-t pt-3 cursor-default">
-    <div className="flex flex-wrap gap-2 mb-3">
+    {items.length > 1 && <div className="flex flex-wrap gap-2 mb-3">
       {categories.map(c=><button key={c} aria-pressed={c===selected} onClick={()=>setCategory(c)}
         className="px-3 py-2 rounded-full border bg-white text-sm font-bold aria-pressed:bg-[#4F772D] aria-pressed:text-white">{c}</button>)}
-    </div>
+    </div>}
     {!visible.length && <p className="py-3 text-sm">Bu konumda ürün bulunamadı.</p>}
     <div className="grid gap-2">
       {visible.map(item=><button key={item.id} onClick={()=>onProductClick?.(item)}

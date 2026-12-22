@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MapPin, Loader2, Info, Search, Smartphone, MessageSquare } from 'lucide-react';
-import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
+import { MapPin, Loader2, Info, Search, Smartphone, MessageSquare, X } from 'lucide-react';
+import { useSearchParams, useLocation } from 'react-router-dom';
+import { productImage, imageError } from '../services/productImage';
+import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import StoreMap from './StoreMap';
 import StockList from './StockList';
@@ -18,7 +20,18 @@ const Locations = ({ showFooterPromos = false }) => {
     const [selectedLocation, setSelectedLocation] = useState(null); // Haritada odaklanılan
     const [viewProduct, setViewProduct] = useState(null);
 
-    // Filtreleme State'leri
+    const [products, setProducts] = useState([]);
+    const [loadError, setLoadError] = useState(false);
+    const [params, setParams] = useSearchParams();
+    const inBeeBul = useLocation().pathname === '/beebul';
+    const productId = inBeeBul ? params.get('urun') : null;
+    const product = products.find(item => item.id === productId);
+    function clearProduct() {
+        const next = new URLSearchParams(params);
+        next.delete('urun');
+        setParams(next, { replace: true });
+    }
+    useEffect(() => { setSelectedLocation(null); setViewProduct(null); }, [productId]);
 
     const [filterDistrict, setFilterDistrict] = useState("Tümü");
     const [searchTerm, setSearchTerm] = useState("");
@@ -38,8 +51,8 @@ const Locations = ({ showFooterPromos = false }) => {
 
     useEffect(() => {
         const fetchLocations = async () => {
-            if (!db) return;
             try {
+                if (!db) throw new Error('Veritabanı bağlantısı yok.');
                 // 1. Ürünleri Çek (Gerçek Veri)
                 const productsSnap = await getDocs(collection(db, "products"));
                 const productsList = productsSnap.docs.map(d => ({
@@ -48,6 +61,7 @@ const Locations = ({ showFooterPromos = false }) => {
                     category: d.data().cat || "Diğer" // StockList 'category' bekliyor
                 }));
 
+                setProducts(productsList);
                 if (!live) {
                     setLocations(buildPlans(productsList));
                     return;
@@ -83,6 +97,7 @@ const Locations = ({ showFooterPromos = false }) => {
 
                 setLocations(data);
             } catch (error) {
+                setLoadError(true);
                 console.error("Lokasyon hatası:", error);
             } finally {
                 setLoading(false);
@@ -99,7 +114,9 @@ const Locations = ({ showFooterPromos = false }) => {
         const districtMatch = filterDistrict === "Tümü" || loc.district === filterDistrict;
         const searchMatch = [loc.name, loc.city, loc.district, loc.description]
             .some(field => searchKey(field).includes(searchKey(searchTerm)));
-        return districtMatch && searchMatch;
+        const productMatch = !productId || ((!live || loc.status === 'active') &&
+            loc.inventory.some(item => item.id === productId && (!live || item.count > 0)));
+        return districtMatch && searchMatch && productMatch;
     });
 
     if (loading) {
@@ -118,6 +135,18 @@ const Locations = ({ showFooterPromos = false }) => {
                 <div className="bg-[#4F772D] rounded-2xl p-4 md:p-8 mb-8 shadow-lg">
                     <div className="mb-6">
                         <h2 className="text-3xl font-bold text-white mb-1">{live || owner ? 'BeeBul Noktaları' : 'BeeBul · İstanbul'}</h2>
+                        {productId && !loadError && (
+                            <div className="mt-4 inline-flex items-center gap-3 bg-white rounded-2xl p-2 max-w-full">
+                                {product && <img alt="" src={productImage(product.imgPackaged || product.imgPlated)}
+                                    onError={imageError} className="w-12 h-12 rounded-xl object-cover" />}
+                                <div className="min-w-0">
+                                    <p className="text-xs text-[#4F772D]">Seçili ürün</p>
+                                    <p className="leading-tight font-bold break-words">{product?.name || 'Ürün bulunamadı'}</p>
+                                </div>
+                                <button onClick={clearProduct} aria-label="Ürün filtresini kaldır"
+                                    className="p-3 rounded-full bg-[#F7F9F4] hover:bg-[#ecf39e]"><X size={18}/></button>
+                            </div>
+                        )}
                     </div>
 
                     <div className="flex flex-col md:flex-row gap-4 w-full">
@@ -154,7 +183,11 @@ const Locations = ({ showFooterPromos = false }) => {
                         {filteredLocations.length === 0 ? (
                             <div className="text-center py-12 bg-gray-50 rounded-2xl border border-gray-200">
                                 <Info size={40} className="mx-auto text-gray-400 mb-4" />
-                                <p className="text-gray-500 font-medium">Bu kriterlere uygun nokta bulunamadı.</p>
+                                <p className="text-gray-600 font-medium" role="status">
+                                    {loadError ? 'Konumlar yüklenemedi. Lütfen tekrar deneyin.' :
+                                        productId ? 'Bu ürün için eşleşen konum bulunamadı.' : 'Bu kriterlere uygun nokta bulunamadı.'}
+                                </p>
+                                {productId && !loadError && <button className="mt-3 underline font-bold" onClick={clearProduct}>Tüm ürünleri göster</button>}
                             </div>
                         ) : (
                             // SCROLLABLE LIST CONTAINER
@@ -182,9 +215,11 @@ const Locations = ({ showFooterPromos = false }) => {
                                             <p className="text-xs text-gray-500 mb-2 line-clamp-2">{loc.description}</p>
 
                                             {selectedLocation?.id === loc.id ? (
-                                                <StockList menuOnly={!live && !owner} inventory={loc.inventory} locationName={loc.name} onProductClick={setViewProduct} />
+                                                <StockList menuOnly={!live && !owner}
+                                                    inventory={productId ? loc.inventory.filter(item => item.id === productId) : loc.inventory}
+                                                    locationName={loc.name} onProductClick={setViewProduct} />
                                             ) : !live && !owner ? (
-                                                <p className="pt-3 border-t text-sm font-bold text-[#4F772D]">Menüyü incele</p>
+                                                <p className="pt-3 border-t text-sm font-bold text-[#4F772D]">{productId ? 'Ürünü incele' : 'Menüyü incele'}</p>
                                             ) : loc.stockStatus && (
                                                 <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
                                                     <div className={`w-2 h-2 rounded-full ${loc.stockStatus === 'Dolu' ? 'bg-green-500' : 'bg-orange-500'}`}></div>
@@ -251,7 +286,7 @@ const Locations = ({ showFooterPromos = false }) => {
             </div>
 
             <AnimatePresence>
-                {viewProduct && <ProductDetailModal product={viewProduct} onClose={() => setViewProduct(null)} />}
+                {viewProduct && <ProductDetailModal inBeeBul={inBeeBul} product={viewProduct} onClose={() => setViewProduct(null)} />}
             </AnimatePresence>
         </section>
     );
