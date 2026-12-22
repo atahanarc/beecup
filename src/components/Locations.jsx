@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MapPin, Loader2, Info, Search, Smartphone, MessageSquare, X } from 'lucide-react';
+import { MapPin, Loader2, Info, Search, Smartphone, MessageSquare, X, ArrowUpRight } from 'lucide-react';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import { productImage, imageError } from '../services/productImage';
 import { collection, getDocs } from 'firebase/firestore';
@@ -10,6 +10,21 @@ import { buildPlans, searchKey } from '../services/venuePlans';
 import { CONFIG, useAppContext } from '../context/AppContext';
 import { AnimatePresence } from 'framer-motion';
 import ProductDetailModal from './ProductDetailModal';
+
+function VenueLink({ location }) {
+    const { latitude, longitude, name, district, city } = location;
+    const coordinates = [latitude, longitude].map(n => parseFloat(n));
+    const query = coordinates.every(Number.isFinite)
+        ? coordinates.join(',') : [name, district, city].filter(Boolean).join(', ');
+    return (
+        <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query)}
+            target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}
+            aria-label={name + ' konumunu Google Haritalar’da aç'}
+            className="ml-auto inline-flex items-center gap-1.5 px-3 py-3 rounded-full text-sm font-bold text-[#36551F] hover:bg-[#F7F9F4]">
+            Haritada aç <ArrowUpRight size={16} />
+        </a>
+    );
+}
 
 const Locations = ({ showFooterPromos = false }) => {
     const { setIsFeedbackModalOpen, user } = useAppContext();
@@ -180,7 +195,7 @@ const Locations = ({ showFooterPromos = false }) => {
 
                 <div className="grid lg:grid-cols-12 gap-8 items-start">
                     {/* SOL TARAF: LİSTE */}
-                    <div className="lg:col-span-7 min-w-0">
+                    <div className={productId ? 'lg:col-span-12 min-w-0' : 'lg:col-span-7 min-w-0'}>
 
                         {filteredLocations.length === 0 ? (
                             <div className="text-center py-12 bg-gray-50 rounded-2xl border border-gray-200">
@@ -193,8 +208,8 @@ const Locations = ({ showFooterPromos = false }) => {
                             </div>
                         ) : (
                             // SCROLLABLE LIST CONTAINER
-                            <div className="lg:h-[600px] lg:overflow-y-auto lg:pr-2 pb-4">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                            <div className={productId ? 'pb-4' : 'lg:h-[600px] lg:overflow-y-auto lg:pr-2 pb-4'}>
+                                <div className={'grid grid-cols-1 sm:grid-cols-2 gap-4 items-start ' + (productId ? 'lg:grid-cols-3' : '')}>
                                     {filteredLocations.map((loc) => (
                                         <div
                                             key={loc.id}
@@ -202,10 +217,11 @@ const Locations = ({ showFooterPromos = false }) => {
                                             onClick={() => setSelectedLocation(selectedLocation?.id === loc.id ? null : loc)}
                                             className={`scroll-mt-20 lg:scroll-mt-1 min-w-0 border rounded-2xl p-3 sm:p-5 transition-all group bg-white shadow-sm hover:shadow-md cursor-pointer ${selectedLocation?.id === loc.id ? 'sm:col-span-2 border-[#4F772D] ring-1 ring-[#4F772D] bg-green-50' : 'border-gray-200 hover:border-[#4F772D]'}`}
                                         >
-                                            <div className="flex justify-between items-start mb-3">
+                                            <div className="flex flex-wrap gap-1 justify-between items-center mb-3">
                                                 <div className="bg-[#F7F9F4] p-2.5 rounded-full text-[#132A13] group-hover:bg-[#4F772D] group-hover:text-white transition-colors">
                                                     <MapPin size={20} />
                                                 </div>
+                                                {productId && <VenueLink location={loc} />}
                                                 {(live || owner) && (<div className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${loc.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                                                     {loc.status === 'active' ? 'Aktif' : 'Bakımda'}
                                                 </div>)}
@@ -235,8 +251,8 @@ const Locations = ({ showFooterPromos = false }) => {
                         )}
                     </div>
 
-                    {/* SAĞ TARAF: HARİTA (Sticky) */}
-                    <div className="lg:col-span-5 relative">
+                    {/* Product results use direct map links. Keep the regular BeeBul map for browsing. */}
+                    {!productId && <div className="lg:col-span-5 relative">
                         <div className="sticky top-24 h-[600px] rounded-2xl overflow-hidden shadow-lg border border-gray-200">
                             <StoreMap
                                 locations={filteredLocations}
@@ -245,7 +261,7 @@ const Locations = ({ showFooterPromos = false }) => {
                                 onMarkerClick={setSelectedLocation}
                             />
                         </div>
-                    </div>
+                    </div>}
                 </div>
 
                 {/* ALT PROMO ALANI */}
