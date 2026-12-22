@@ -23,4 +23,16 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local environments and credentials
 .env
+.env.*
+.envrc
+*.env
+*.env.*
+*.pem
+*.p12
+*.key
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
