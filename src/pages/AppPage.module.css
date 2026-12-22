@@ -1,12 +1,15 @@
-.app {
+.app, .embedded {
   --ink: #183521;
   --green: #4f772d;
   --lime: #ecf39e;
-  background: #fbfaf2;
   color: var(--ink);
+}
+.app {
+  background: #fbfaf2;
   overflow: clip;
 }
-.app button:focus-visible, .app a:focus-visible, .downloads:focus-visible {
+.app button:focus-visible, .app a:focus-visible, .downloads:focus-visible,
+.embedded button:focus-visible, .embedded a:focus-visible {
   outline: 3px solid #48762b;
   outline-offset: 3px;
 }
@@ -66,6 +69,17 @@
   place-items: center;
   scroll-margin-top: 80px;
 }
+.embedded {
+  --width: clamp(212px, 21vw, 246px);
+  flex: none;
+  width: 100%;
+}
+.embedded .orbit::before { border-color: #ecf39e55; }
+.embedded .orbit::after { border-color: #ecf39e29; }
+.embedded .rays { top: 8%; left: 6%; color: #ecf39e; }
+.embedded .flying { filter: drop-shadow(0 -1px 0 #ecf39e94) drop-shadow(0 1px 0 #ecf39e70); }
+.embedded .path { color: #517339; }
+.embedded .prev:focus-visible, .embedded .next:focus-visible { outline-color: #fff; }
 .orbit {
   position: absolute;
   width: 31em;

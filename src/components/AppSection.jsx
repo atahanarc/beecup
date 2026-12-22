@@ -1,10 +1,12 @@
 // src/components/AppSection.jsx
-import React from 'react';
+import React, { useState } from 'react';
 import { Sparkles, Smartphone } from 'lucide-react';
+import AppPhone from './AppPhone';
 
-import SinglePhone from '../assets/beecup_single_iphone.png';
+const AppSection = () => {
+  const [screen, select] = useState(0);
 
-const AppSection = () => (
+  return (
     <section id="app-section" className="py-4 bg-[#132A13] text-white overflow-hidden relative">
         <div className="absolute top-0 right-0 w-1/2 h-full bg-[#1a381a] skew-x-12 transform origin-top-right z-0"></div>
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center gap-8 md:gap-16 relative z-10">
@@ -21,16 +23,12 @@ const AppSection = () => (
                     </button>
                 </div>
             </div>
-            <div className="flex-1 flex justify-center">
-                {/* Mockup Görseli */}
-                <img
-                    src={SinglePhone}
-                    className="w-full max-w-sm mx-auto drop-shadow-2xl hover:scale-105 transition-transform duration-500"
-                    alt="App Screen"
-                />
+            <div className="w-full md:flex-1 min-w-0 flex justify-center py-4">
+                <AppPhone embedded screen={screen} select={select} />
             </div>
         </div>
     </section>
-);
+  );
+};
 
 export default AppSection;
