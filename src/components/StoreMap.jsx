@@ -40,7 +40,7 @@ function StoreMap({ locations, focusedLocation, onMarkerClick, menuOnly }) {
         attributionControl:false, zoomAnimation:false, fadeAnimation:false
       });
       L.control.zoom({position:'topright',zoomInTitle:'Yakınlaştır',zoomOutTitle:'Uzaklaştır'}).addTo(map);
-      L.control.attribution({prefix:false}).addTo(map);
+      L.control.attribution({prefix:false,position:'bottomleft'}).addTo(map);
       const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom:18, updateWhenIdle:true, keepBuffer:1, referrerPolicy:'strict-origin-when-cross-origin',
         attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
