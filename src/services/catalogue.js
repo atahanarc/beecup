@@ -4,7 +4,7 @@ import { createCollectionCache } from './collectionCache';
 
 const cache = createCollectionCache(async name => {
   const snap = await getDocs(collection(db, name));
-  return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+  return snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
 });
 
 export const loadProducts = () => cache.read('products');

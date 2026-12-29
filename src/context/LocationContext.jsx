@@ -1,3 +1,4 @@
+import {inventoryForSale} from '../services/records';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -51,18 +52,18 @@ export const LocationProvider = ({ children }) => {
         // Seçimi kaydet
         try { localStorage.setItem("beecup_active_location", activeLocation.id); } catch { /* optional */ }
 
-        setInventory(activeLocation.inventory || {});
+        setInventory({});
         const locationRef = doc(db, "locations", activeLocation.id);
 
         // Real-time listener
         const unsubscribe = onSnapshot(locationRef, (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data();
-                setInventory(data.inventory || {});
+                setInventory(inventoryForSale(data));
             } else {
                 setInventory({});
             }
-        });
+        }, () => setInventory({}));
 
         return () => unsubscribe();
     }, [activeLocation, showMenu]);

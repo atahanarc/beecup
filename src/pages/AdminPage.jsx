@@ -1,3 +1,4 @@
+import {panelRecord} from '../services/records';
 import { clearCatalogue } from '../services/catalogue';
 import { productImage, imageError } from '../services/productImage';
 import React, { useState, useEffect } from 'react';
@@ -52,7 +53,7 @@ const AdminPage = () => {
     // Form Verileri (İki taraf için de tek state kullanabiliriz veya ayırabiliriz. Basitlik için tek obje)
     const productInitial = {
         name: '', price: '', cat: 'Bowl', desc: '',
-        imgPackaged: '/yemekler/ege.jpg', imgPlated: '/yemekler/ege.jpg',
+        imgPackaged: '', imgPlated: '',
         ingredients: '', kcal: '', isPopular: false,
         macros: { protein: '', carbs: '', fat: '' }
     };
@@ -71,7 +72,7 @@ const AdminPage = () => {
             if (!currentUser) {
                 alert("Lütfen önce giriş yapın.");
                 navigate('/');
-            } else if (currentUser.email !== CONFIG.adminEmail) {
+            } else if (!currentUser.emailVerified || currentUser.email !== CONFIG.adminEmail) {
 
                 alert("Bu alana giriş yetkiniz yok!");
                 navigate('/');
@@ -91,11 +92,11 @@ const AdminPage = () => {
         try {
             // Ürünleri Çek
             const prodSnap = await getDocs(collection(db, "products"));
-            setProducts(prodSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            setProducts(prodSnap.docs.map(doc => ({ ...doc.data(), id: doc.id })));
 
             // Lokasyonları Çek
             const locSnap = await getDocs(collection(db, "locations"));
-            setLocations(locSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            setLocations(locSnap.docs.map(doc => ({ ...doc.data(), id: doc.id })));
         } catch (error) {
             console.error("Veri hatası:", error);
         } finally {
@@ -175,12 +176,14 @@ const AdminPage = () => {
     const handleStockChange = (prodId, qty) => {
         setStockMap(prev => ({
             ...prev,
-            [prodId]: parseInt(qty) || 0
+            [prodId]: Number(qty)
         }));
     };
 
     const saveStock = async () => {
         if (!selectedLocationId) return alert("Lokasyon seçmediniz.");
+        if (!Object.values(stockMap).every(q => Number.isSafeInteger(q) && q >= 0))
+            return alert('Stok adetleri negatif olmayan tam sayı olmalı.');
         setStockSaving(true);
         try {
             // Lokasyon dokümanını güncelle (inventory alanını)
@@ -207,18 +210,20 @@ const AdminPage = () => {
 
     // --- KAYDETME ---
     const handleSave = async () => {
-        if (!formData.name) return alert("Lütfen isim giriniz.");
+        let payload;
+        try { payload = panelRecord(activeTab, formData); }
+        catch (error) { return alert(error.message); }
 
         const collectionName = activeTab === 'products' ? 'products' : 'locations';
 
         try {
             if (editingId) {
                 // Güncelleme (ID'yi string'e çeviriyoruz!)
-                await updateDoc(doc(db, collectionName, String(editingId)), formData);
+                await updateDoc(doc(db, collectionName, String(editingId)), payload);
                 alert("Güncellendi! ✅");
             } else {
                 // Ekleme
-                await addDoc(collection(db, collectionName), formData);
+                await addDoc(collection(db, collectionName), payload);
                 alert("Eklendi! 🎉");
             }
             resetForm();

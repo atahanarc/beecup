@@ -1,3 +1,4 @@
+import {inventoryForSale} from '../services/records';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { MapPin, Loader2, Info, Search, Smartphone, MessageSquare, X, ArrowUpRight } from 'lucide-react';
 import { useSearchParams, useLocation } from 'react-router-dom';
@@ -26,7 +27,7 @@ function VenueLink({ location }) {
 
 const Locations = ({ showFooterPromos = false }) => {
     const { setIsFeedbackModalOpen, user } = useAppContext();
-    const owner = Boolean(user?.email && user.email === CONFIG.adminEmail);
+    const owner = Boolean(user?.emailVerified && user.email === CONFIG.adminEmail);
     const live = import.meta.env.VITE_BEEBUL_LIVE === 'true';
     const [locations, setLocations] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -85,7 +86,7 @@ const Locations = ({ showFooterPromos = false }) => {
                 }
 
                 const data = venues.map(locData => {
-                    const stockMap = locData.inventory || {};
+                    const stockMap = inventoryForSale(locData);
 
                     // Ürün listesini stok bilgisiyle birleştir
                     const realInventory = productsList.map(p => ({
