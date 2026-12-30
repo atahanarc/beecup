@@ -25,6 +25,7 @@ export function settleStars(db,kind,id) {
   const source=db.doc((sale?'orders/':'walletCredits/')+id);
   return db.runTransaction(async tx=>{
     const row=(await tx.get(source)).data();
+    if(row?.owner && (await tx.get(db.doc('accountClosures/'+row.owner))).exists) throw Error('account_closing');
     if (!row || row.state!==(sale?'delivered':'credited') || row.currency!=='TRY' ||
         !Number.isSafeInteger(row.amountCents) || row.amountCents<=0 ||
         typeof row.owner!=='string' || !/^[A-Za-z0-9_-]{1,128}$/.test(row.owner)) {
@@ -73,6 +74,7 @@ export async function creditWallet(db,{paymentId,owner,currency,amountCents}) {
   const user=db.doc('users/'+owner);
   const bonus=db.doc(user.path+'/starAwards/first_topup');
   return db.runTransaction(async tx=>{
+    if((await tx.get(db.doc('accountClosures/'+owner))).exists) throw Error('account_closing');
     const prior=(await tx.get(credit)).data();
     if(prior){
       if(prior.owner!==owner || prior.amountCents!==amountCents || prior.currency!==currency)

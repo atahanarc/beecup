@@ -1,46 +1,57 @@
+import {mobileNumber,phoneHelp,requestClosure,confirmation} from '../services/account';
 import EmailStatus from '../components/EmailStatus';
 import StarHistory from '../components/StarHistory';
 import React from 'react';
 import {db} from '../firebase';
-import {onSnapshot,doc} from 'firebase/firestore';
+import {onSnapshot,doc,updateDoc} from 'firebase/firestore';
 import { ArrowLeft, Gift, History, Trash2, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext, auth } from '../context/AppContext';
-import { deleteUser } from 'firebase/auth'; // Firebase silme fonksiyonu
+import {signOut} from 'firebase/auth';
 
 const Profile = () => {
     const { user } = useAppContext();
     const navigate = useNavigate();
     const [stars,setStars] = React.useState(null);
     const uid=user?.uid;
+    const [contact,setContact]=React.useState(null);
+    const [draft,setDraft]=React.useState(null);
+    const [busy,setBusy]=React.useState(false);
     React.useEffect(()=>{
-        setStars(null);
+        setStars(null);setContact(null);setDraft(null);
         if (!uid) return;
         return onSnapshot(doc(db,'users',uid),snap=>{
+            setContact(snap.exists()?{uid,phone:snap.data().phone || ''}:null);
             const value=snap.data()?.points;
             setStars(Number.isSafeInteger(value) ? {uid,value} : null);
-        },()=>setStars(null));
+        },()=>{setStars(null);setContact(null);});
     },[uid]);
 
-    // HESAP SİLME FONKSİYONU
-    const handleDeleteAccount = async () => {
-        const confirmDelete = window.confirm("Hesabını kalıcı olarak silmek istediğine emin misin? Bu işlem geri alınamaz ve yıldızlarına erişimini kaybedersin.");
-        
-        if (confirmDelete) {
-            try {
-                if (auth.currentUser) {
-                    await deleteUser(auth.currentUser);
-                    alert("Hesabın başarıyla silindi. Seni özleyeceğiz!");
-                    navigate('/');
-                }
-            } catch (error) {
-                console.error("Hesap silme hatası:", error);
-                // Güvenlik gereği, kullanıcı uzun süredir giriş yapmışsa tekrar giriş yapmasını isteyebiliriz.
-                alert("Güvenlik gereği hesabını silmek için çıkış yapıp tekrar giriş yapmalısın.");
-            }
-        }
+    const savePhone=async()=>{
+        if(auth.currentUser?.uid!==uid || draft?.uid!==uid || busy) return;
+        const phone=mobileNumber(draft.phone);
+        if(phone===null) return window.alert(phoneHelp);
+        setBusy(true);
+        try {
+            await updateDoc(doc(db,'users',uid),{phone,...(phone?{}:{allowSms:false})});
+            setDraft(null);
+            window.alert('İletişim bilgilerin güncellendi.');
+        }catch{window.alert('Telefon kaydedilemedi. Tekrar dene.');}
+        finally{setBusy(false);}
     };
-    
+    const handleDeleteAccount=async()=>{
+        const account=auth.currentUser;
+        if(!account || account.uid!==uid || busy || !window.confirm(confirmation)) return;
+        setBusy(true);
+        try{
+            const error=await requestClosure('/api/account',()=>account.getIdToken(true),()=>auth.currentUser===account);
+            if(error) return window.alert(error);
+            if(auth.currentUser===account) await signOut(auth);
+            window.alert('Hesabın silindi.');
+            navigate('/');
+        }finally{setBusy(false);}
+    };
+
     return (
         <div className="min-h-screen bg-[#F7F9F4] pt-8 pb-20">
             <div className="max-w-4xl mx-auto px-6">
@@ -71,6 +82,16 @@ const Profile = () => {
                 </div>
                 
                 {uid && auth.currentUser?.uid===uid && <EmailStatus key={uid} account={auth.currentUser}/>}
+                {uid && contact?.uid===uid && <section className="bg-white rounded-3xl mb-8 p-6">
+                  <label className="block font-bold mb-3" htmlFor="contact-phone">Cep telefonu</label>
+                  <div className="flex flex-wrap gap-3">
+                    <input id="contact-phone" type="tel" autoComplete="tel" placeholder="05XX XXX XX XX"
+                      className="border p-3 rounded-xl min-w-0 flex-1" disabled={busy}
+                      value={draft?.uid===uid?draft.phone:contact.phone}
+                      onChange={e=>setDraft({uid,phone:e.target.value})}/>
+                    <button className="rounded-xl bg-[#36571F] text-white px-5 py-3 disabled:opacity-50" disabled={busy || draft?.uid!==uid} onClick={savePhone}>Kaydet</button>
+                  </div>
+                </section>}
                 {uid && <StarHistory key={uid} uid={uid}/>}
                 {/* Sipariş Geçmişi */}
                 <div className="bg-white p-12 rounded-[2rem] border border-gray-100 text-center mb-8">
@@ -90,7 +111,7 @@ const Profile = () => {
                             <p className="text-xs text-red-600 mt-1">Bu işlem geri alınamaz. Yıldızlarına erişimini kaybedersin.</p>
                         </div>
                         <button 
-                            onClick={handleDeleteAccount}
+                            disabled={busy || !uid} onClick={handleDeleteAccount}
                             className="bg-white border border-red-200 text-red-600 px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-red-600 hover:text-white transition-all flex items-center gap-2"
                         >
                             <Trash2 size={16}/> Hesabı Sil

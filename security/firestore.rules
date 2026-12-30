@@ -5,7 +5,8 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true
         && request.auth.token.email == 'info@beecupco.com';
     }
-    function self(uid) { return request.auth != null && request.auth.uid == uid; }
+    function self(uid) { return request.auth != null && request.auth.uid == uid && !exists(/databases/$(database)/documents/accountClosures/$(uid)); }
+    function mobile(value) { return value is string && (value == '' || value.matches('^[+]905[0-9]{9}$')); }
     function text(value, limit) { return value is string && value.size() > 0 && value.size() <= limit; }
     function email(value) { return text(value,254) && value.matches('^[^ @]+@[^ @]+[.][^ @]+$'); }
 
@@ -41,13 +42,13 @@ service cloud.firestore {
       function signup(d) {
         return d.keys().hasOnly(['fullName','email','phone','birthDate','allowSms','allowEmail','points','balance','createdAt'])
           && d.email is string && d.email.lower() == request.auth.token.email.lower()
-          && text(d.fullName,120) && d.phone is string && d.phone.size() <= 32
+          && text(d.fullName,120) && mobile(d.phone)
           && (!('birthDate' in d) || text(d.birthDate,40)) && text(d.createdAt,40)
           && d.allowSms is bool && d.allowEmail is bool && d.points == 5 && d.balance == 0;
       }
       function profileEdit(d) {
         return d.diff(resource.data).affectedKeys().hasOnly(['fullName','phone','allowSms','allowEmail'])
-          && text(d.fullName,120) && d.phone is string && d.phone.size() <= 32
+          && text(d.fullName,120) && (mobile(d.phone) || d.phone == resource.data.phone)
           && d.get('allowSms',false) is bool && d.get('allowEmail',false) is bool;
       }
     }

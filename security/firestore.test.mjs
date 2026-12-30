@@ -33,7 +33,8 @@ test('profiles are private, balance and points are protected', async()=>{
   await assertSucceeds(setDoc(d,profile));
   const {birthDate,...web}=profile;
   await assertSucceeds(setDoc(doc(bob,'users/bob'),{...web,email:'bob@example.org'}));
-  await assertSucceeds(updateDoc(d,{phone:'123'}));
+  await assertFails(updateDoc(d,{phone:'123'}));
+  await assertSucceeds(updateDoc(d,{phone:'+905321234567'}));
   await assertFails(updateDoc(d,{points:100}));
   await assertFails(updateDoc(d,{balance:100}));
   await assertFails(getDoc(doc(bob,d.path)));
@@ -289,3 +290,36 @@ test('missing profile does not block delivery and retries clear the pending flag
   assert.equal((await db.doc('orders/pending').get()).data().starAwardPending,false);
   assert.equal(await settleStars(db,'order','pending'),0);
 }));
+
+import {initializeApp as initAdmin,deleteApp as stopAdmin} from 'firebase-admin/app';
+import {getFirestore as adminStore} from 'firebase-admin/firestore';
+import {closeAccount} from '../server/account.js';
+test('closure protects balance, unresolved orders, stale sessions and cleans profile subcollections',async()=>{
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST);
+  const app=initAdmin({projectId:'demo-beecup'},'closure');
+  try{
+    const db=adminStore(app);
+    const profile=db.doc('users/closing');
+    const history=profile.collection('starHistory').doc('welcome');
+    const order=db.doc('orders/open');
+    const auth={verifyIdToken:async()=>({uid:'closing',auth_time:1000}),deleteUser:async()=>{throw Error('retry');}};
+    const run=()=>closeAccount(db,auth,'token',1000000);
+    await profile.set({balance:400});
+    await history.set({delta:5});
+    assert.equal(await closeAccount(db,auth,'token',1400000),'reauth');
+    assert.equal(await run(),'balance');
+    await profile.update({balance:0});
+    await order.set({owner:'closing',state:'refund_pending'});
+    assert.equal(await run(),'orders');
+    await order.update({state:'refunded'});
+    await assert.rejects(run(),/retry/);
+    assert.equal((await history.get()).exists,false);
+    assert.equal((await profile.get()).exists,false);
+    assert.equal((await order.get()).exists,true);
+    const client=env.authenticatedContext('closing',{email:'closing@example.org'}).firestore();
+    await assertFails(setDoc(doc(client,'users/closing'),{email:'closing@example.org',phone:'',points:5,balance:0,fullName:'Name',allowSms:false,allowEmail:false,createdAt:'today'}));
+    await assert.rejects(creditWallet(db,{owner:'closing',currency:'TRY',paymentId:'new',amountCents:40000}),/closing/);
+    auth.deleteUser=async uid=>assert.equal(uid,'closing');
+    assert.equal(await run(),'deleted');
+  }finally{await stopAdmin(app);}
+});

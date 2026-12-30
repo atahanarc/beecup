@@ -67,6 +67,7 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
     const {machineId,items}=quote;
     const fingerprint=JSON.stringify(quote);
     return db.runTransaction(async tx=>{
+      check(!await read(tx,'accountClosures',owner),'account_closing');
       const prior=await read(tx,'orders',orderId);
       if(prior) {
         check(prior.owner===owner && prior.fingerprint===fingerprint,'attempt_conflict');

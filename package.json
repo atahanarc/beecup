@@ -11,6 +11,7 @@
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
     "firebase": "^12.6.0",
+    "firebase-admin": "^14.7.0",
     "framer-motion": "^11.18.2",
     "leaflet": "1.9.4",
     "lucide-react": "^0.344.0",
