@@ -1,4 +1,4 @@
-import {panelRecord} from '../services/records';
+import {panelRecord,sameInventory} from '../services/records';
 import { clearCatalogue } from '../services/catalogue';
 import { productImage, imageError } from '../services/productImage';
 import React, { useState, useEffect } from 'react';
@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import {
     Plus, Edit, Trash2, Save, X, LogOut, CheckCircle, Loader2, Package, MapPin
 } from 'lucide-react';
-import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { runTransaction, collection, getDocs, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { signOut, onAuthStateChanged } from 'firebase/auth';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage'; // YENİ: Storage fonksiyonları
 
@@ -188,9 +188,17 @@ const AdminPage = () => {
         try {
             // Lokasyon dokümanını güncelle (inventory alanını)
             const locRef = doc(db, 'locations', selectedLocationId);
-            await updateDoc(locRef, {
-                inventory: stockMap,
-                lastStockUpdate: new Date().toISOString()
+            const previous = locations.find(loc => loc.id === selectedLocationId);
+            await runTransaction(db, async tx => {
+                const latest = await tx.get(locRef);
+                if (!previous || !latest.exists() ||
+                    !sameInventory(previous.inventory ?? {}, latest.data().inventory ?? {})) {
+                    throw Error('stock_conflict');
+                }
+                tx.update(locRef, {
+                    inventory: stockMap,
+                    lastStockUpdate: new Date().toISOString()
+                });
             });
 
             clearCatalogue('locations');
@@ -201,6 +209,9 @@ const AdminPage = () => {
 
             alert("Stoklar güncellendi! ✅");
         } catch (error) {
+            if (error.message === 'stock_conflict') {
+                return alert('Stoklar başka bir işlemle değişti. Kaydetmedik. Sayfayı yenileyip güncel adetleri kontrol et.');
+            }
             console.error("Stok kayıt hatası:", error);
             alert("Kaydedilemedi!");
         } finally {

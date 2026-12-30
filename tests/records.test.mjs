@@ -24,3 +24,10 @@ test('legacy image mapping points to existing media',()=>{
   assert.equal(new Map(legacyMedia).size,legacyMedia.length);
   for(const [,file] of legacyMedia) if(file) assert.ok(existsSync('public/yemekler/'+file),file);
 });
+import {sameInventory} from '../src/services/records.js';
+test('reject stale stock forms after a sale, restock or removal',()=>{
+  assert.ok(sameInventory({a:2,b:1},{b:1,a:2}));
+  assert.equal(sameInventory({a:2},{a:1}),false);
+  assert.equal(sameInventory({a:2},{a:2,b:1}),false);
+  assert.equal(sameInventory({a:2},{}),false);
+});

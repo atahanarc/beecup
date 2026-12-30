@@ -39,3 +39,9 @@ export function inventoryForSale(row) {
     (typeof v === 'number' || (typeof v === 'string' && /^\d+$/.test(v.trim()))) &&
     Number.isSafeInteger(Number(v)) && Number(v)>0).map(([k,v])=>[k,Number(v)]));
 }
+
+// Compare the entire stock map before replacing it, including newly stocked products.
+export function sameInventory(previous={}, current={}) {
+  return Object.keys(previous).length===Object.keys(current).length &&
+    Object.entries(previous).every(([id,n])=>Object.hasOwn(current,id) && current[id]===n);
+}

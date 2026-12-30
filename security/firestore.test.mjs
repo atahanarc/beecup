@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test, after } from 'node:test';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
@@ -47,3 +48,76 @@ for(const name of ['feedback','feedbacks','office_requests']) test(name+' accept
   await assertSucceeds(getDocs(collection(admin,name)));
 });
 test('unlisted collections remain private',async()=>assertFails(getDocs(collection(guest,'orders'))));
+
+import {orderService} from '../server/orders.js';
+async function checkout(id,run) {
+  await env.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore();
+    let time=1000;
+    const service=orderService(db,{now:()=>time,ttlMs:100});
+    const input={machineId:id,currency:'TRY',items:[{id,quantity:1,unitCents:3215}],amountCents:3215};
+    const site=db.doc('locations/'+id);
+    await site.set({status:'active',inventory:{[id]:1}});
+    await db.doc('products/'+id).set({name:'Bowl',price:'32,15'});
+    const payment={type:'captured',paymentId:id,currency:'TRY',amountCents:3215};
+    const receipt={machineId:id,paymentId:id,type:'delivered'};
+    await run({...service,input,site,payment,receipt,advance:()=>{time+=101;}});
+  });
+}
+test('only one simultaneous reservation gets the last unit',()=>checkout('race',async({reserve,input,site})=>{
+  const results=await Promise.allSettled(['one','two'].map(i=>reserve(i,i,input)));
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.message,'insufficient_stock');
+  assert.equal((await site.get()).data().inventory.race,1);
+}));
+test('quote and retry checks, payment and delivery only once',()=>checkout('deliver',async({reserve,transition,input,site,payment,receipt,advance})=>{
+  const item={...input.items[0],unitCents:1};
+  await assert.rejects(reserve('sale','a',{...input,items:[item],amountCents:1}),/price_changed/);
+  await assert.rejects(reserve('sale','a',{...input,items:[item,item],amountCents:2}),/duplicate_item/);
+  const order=await reserve('sale','a',input);
+  assert.deepEqual(await reserve('sale','a',input),order);
+  await assert.rejects(reserve('sale','b',input),/attempt_conflict/);
+  await assert.rejects(transition('sale',receipt));
+  await assert.rejects(transition('sale',{...payment,amountCents:10}),/payment_mismatch/);
+  assert.equal((await transition('sale',payment)).state,'paid');
+  advance();
+  await assert.rejects(reserve('another','b',input),/insufficient_stock/);
+  await assert.rejects(transition('sale',{...receipt,machineId:'other'}),/machine_mismatch/);
+  assert.equal((await transition('sale',receipt)).state,'delivered');
+  assert.equal((await transition('sale',receipt)).state,'delivered');
+  assert.equal((await transition('sale',payment)).state,'delivered');
+  assert.equal((await site.get()).data().inventory.deliver,0);
+}));
+test('expired holds free stock, late capture needs refund and cannot take new stock',()=>checkout('late',async({reserve,transition,input,payment,advance})=>{
+  await reserve('old','a',input);
+  advance();
+  await reserve('new','b',input);
+  assert.equal((await transition('old',payment)).state,'refund_pending');
+  await assert.rejects(transition('new',payment),/payment_reused/);
+  await assert.rejects(reserve('third','c',input),/insufficient_stock/);
+  assert.equal((await transition('old',{...payment,type:'refunded'})).state,'refunded');
+}));
+test('unconfirmed delivery stays locked until verified reconciliation',()=>checkout('failure',async({reserve,transition,input,receipt,payment,site})=>{
+  await reserve('failed','a',input);
+  await transition('failed',payment);
+  assert.equal((await transition('failed',{...receipt,type:'uncertain'})).state,'review');
+  await assert.rejects(reserve('second','b',input),/insufficient_stock/);
+  assert.equal((await transition('failed',{...receipt,type:'none_dispensed',reconciled:true})).state,'refund_pending');
+  assert.equal((await site.get()).data().inventory.failure,1);
+  await reserve('second','b',input);
+}));
+test('cancel requires owner, closed machine rejects reservations',()=>checkout('closed',async({reserve,transition,input,site})=>{
+  await reserve('cancel','a',input);
+  await assert.rejects(transition('cancel',{type:'cancel',owner:'b'}),/wrong_owner/);
+  assert.equal((await transition('cancel',{type:'cancel',owner:'a'})).state,'cancelled');
+  await site.update({status:'maintenance'});
+  await assert.rejects(reserve('after','b',input),/machine_closed/);
+}));
+test('clients cannot write payment or reservation records',async()=>{
+  for (const collection of ['orders','machineHolds','paymentRefs']) {
+    for(const client of [guest,alice,admin]){
+      await assertFails(setDoc(doc(client,collection+'/private'),{state:'paid'}));
+      await assertFails(getDoc(doc(client,collection+'/private')));
+    }
+  }
+});
