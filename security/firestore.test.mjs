@@ -171,3 +171,60 @@ test('welcome plus one first credit and one award per delivered order',async()=>
     assert.equal((await profile.get()).data().points,16);
   });
 });
+
+import {creditWallet} from '../server/stars.js';
+test('minimum TRY 400 on every topup, one bonus, no double credit',async()=>{
+  await env.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore();
+    const profile=db.doc('users/wallet');
+    await profile.set({balance:0,points:5});
+    const pay=(paymentId,amountCents)=>creditWallet(db,{paymentId,amountCents,owner:'wallet',currency:'TRY'});
+    await assert.rejects(pay('tiny',39999),/minimum/);
+    await Promise.all([pay('first400',40000),pay('first400',40000)]);
+    assert.deepEqual((await profile.get()).data(),{points:15,balance:400});
+    await assert.rejects(pay('tiny2',39999),/minimum/);
+    await assert.rejects(pay('first400',60000),/reused/);
+    await pay('again',40001);
+    assert.deepEqual((await profile.get()).data(),{points:15,balance:800.01});
+  });
+});
+test('any price, one unit, no duplicate spending or bonus on reward',()=>checkout('luxury',async({reserve,transition,input,site,payment})=>{
+  const db=site.firestore;
+  const user=db.doc('users/redeemer');
+  await user.set({points:14});
+  await site.update({inventory:{luxury:2}});
+  await db.doc('products/luxury').update({price:999});
+  const quote={...input,reward:true,amountCents:99900,items:[{...input.items[0],unitCents:99900}]};
+  await assert.rejects(reserve('low','redeemer',quote),/insufficient_stars/);
+  await user.update({points:15});
+  await assert.rejects(reserve('double','redeemer',{...quote,amountCents:199800,items:[{...quote.items[0],quantity:2}]}),/one_reward_item/);
+  const ids=['giftA','giftB'];
+  for(const id of ids) assert.equal((await reserve(id,'redeemer',quote)).amountCents,0);
+  await assert.rejects(transition(ids[0],payment),/reward_no_payment/);
+  const redeem={type:'redeem',owner:'redeemer',machineId:'luxury'};
+  const attempts=await Promise.allSettled(ids.map(id=>transition(id,redeem)));
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  const id=ids[attempts.findIndex(r=>r.status==='fulfilled')];
+  await transition(id,redeem);
+  const receipt={type:'delivered',machineId:'luxury',rewardOrderId:id};
+  await transition(id,receipt);
+  await transition(id,receipt);
+  assert.equal((await user.get()).data().points,0);
+  assert.equal((await site.get()).data().inventory.luxury,1);
+  await assert.rejects(settleStars(db,'order',id),/ineligible/);
+}));
+test('no debit for cancellation, uncertain vend waits, confirmed failure restores stars once',()=>checkout('restore',async({reserve,transition,input,site})=>{
+  const user=site.firestore.doc('users/restore');
+  await user.set({points:16});
+  await reserve('unused','restore',{...input,reward:true});
+  await transition('unused',{type:'cancel',owner:'restore'});
+  assert.equal((await user.get()).data().points,16);
+  await reserve('return','restore',{...input,reward:true});
+  await transition('return',{type:'redeem',owner:'restore',machineId:'restore'});
+  const receipt={machineId:'restore',rewardOrderId:'return'};
+  await transition('return',{...receipt,type:'uncertain'});
+  assert.equal((await user.get()).data().points,1);
+  for(let i=0;i<2;i++) await transition('return',{...receipt,type:'none_dispensed',reconciled:true});
+  assert.equal((await user.get()).data().points,16);
+  assert.equal((await site.get()).data().inventory.restore,1);
+}));

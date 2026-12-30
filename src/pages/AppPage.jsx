@@ -78,8 +78,8 @@ export default function AppPage() {
       <section className={styles.rewards} aria-labelledby="app-rewards">
         <div className={styles.loyalty}><PointsCard/></div>
         <div>
-          <h2 ref={rewards} tabIndex={-1} id="app-rewards" className="font-serif">Üyeliğe <em>5 yıldız.</em></h2>
-          <p>BeeCup’a katıldığında ilk 5 yıldızın hesabına eklenir. Yıldızlarını profilinden takip edebilirsin.</p>
+          <h2 ref={rewards} tabIndex={-1} id="app-rewards" className="font-serif">15 yıldıza <em>dilediğin 1 ürün.</em></h2>
+          <p>Üyeliğe 5 yıldız, ilk bakiye yüklemene 10 yıldız. Minimum yükleme tutarı 400 TL. Seçtiğin otomatta stokta olan her ürün dahil. Bakiye yükleme ve ödül teslimi yakında açılacak.</p>
           <div className={styles.actions}>
             <button type="button" onClick={openWallet}>Cüzdanını keşfet <ArrowUpRight size={18}/></button>
             <button type="button" onClick={() => reveal(downloads.current)}>Hemen İndir <ArrowRight size={17}/></button>

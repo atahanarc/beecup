@@ -1,3 +1,4 @@
+import {rewardCost} from './stars.js';
 // Private server module. Inject an Admin Firestore client. Never dispatch raw client
 // events to these functions. Provider signatures and machine identity are checked
 // by the respective adapters before invoking these transaction boundaries.
@@ -32,6 +33,10 @@ function normalize(input) {
   check(new Set(items.map(i=>i.id)).size===items.length,'duplicate_item');
   const amountCents=items.reduce((n,i)=>n+i.quantity*i.unitCents,0);
   check(Number.isSafeInteger(amountCents) && amountCents===input.amountCents,'invalid_amount');
+  if(input.reward===true) {
+    check(items.length===1 && items[0].quantity===1,'one_reward_item');
+    return {machineId,items,amountCents:0,currency:'TRY',starCost:rewardCost};
+  }
   return {machineId,items,amountCents,currency:'TRY'};
 }
 function held(holds,id) {
@@ -50,6 +55,7 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
     const {owner,orderId,machineName,items,amountCents,createdAt,expiresAt,state}=order;
     tx.set(db.doc('users/'+key(owner)+'/orderHistory/'+key(orderId)),{
       machineName,items,amountCents,createdAt,expiresAt,state,
+      ...(order.starCost ? {starCost:order.starCost} : {}),
       updatedAt:order.updatedAt ?? createdAt
     });
   }
@@ -76,6 +82,10 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
       check(machine?.status==='active','machine_closed');
       const ledger=await read(tx,'machineHolds',machineId);
       const products=await Promise.all(items.map(i=>read(tx,'products',i.id)));
+      if(quote.starCost) {
+        const points=(await read(tx,'users',owner))?.points;
+        check(Number.isSafeInteger(points) && points>=quote.starCost,'insufficient_stars');
+      }
       const createdAt=now();
       const holds=active(ledger,createdAt);
       items.forEach((item,index)=>{
@@ -101,6 +111,7 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
       const {machineId,state,items}=order;
       const ledger=await read(tx,'machineHolds',machineId);
       const machine=await read(tx,'locations',machineId);
+      if(order.starCost) check(!['captured','refunded'].includes(event.type),'reward_no_payment');
       const payment=event.type==='captured' ? await read(tx,'paymentRefs',event.paymentId) : null;
       const at=now();
       const holds=active(ledger,at);
@@ -118,6 +129,19 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
           check(state==='reserved','not_reserved');
           next='cancelled';
           break;
+        case 'redeem': {
+          check(order.starCost && event.owner===order.owner && event.machineId===machineId,'invalid_reward');
+          if(order.redeemedAt!==undefined) return order;
+          check(state==='reserved' && hasHold,'not_reserved');
+          check(machine?.status==='active' && items.every(i=>quantity(machine.inventory?.[i.id] ?? 0)>=held(holds,i.id)),'unavailable');
+          const points=(await read(tx,'users',order.owner))?.points;
+          check(Number.isSafeInteger(points) && points>=order.starCost,'insufficient_stars');
+          tx.update(ref('users',order.owner),{points:points-order.starCost});
+          extra.redeemedAt=at;
+          keep=true;
+          next='redeemed';
+          break;
+        }
         case 'captured': {
           check(event.currency===order.currency && event.amountCents===order.amountCents,'payment_mismatch');
           if(payment) {
@@ -135,12 +159,19 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
         case 'delivered':
         case 'none_dispensed':
         case 'uncertain': {
-          check(event.machineId===machineId && event.paymentId===order.paymentId,'machine_mismatch');
+          check(event.machineId===machineId && (order.starCost ? event.rewardOrderId===orderId :
+            event.paymentId===order.paymentId),'machine_mismatch');
           if(order.outcome===event.type) return order;
-          check(hasHold && (state==='paid' || state==='review' && event.reconciled===true),'not_paid');
+          check(hasHold && (state===(order.starCost?'redeemed':'paid') || state==='review' && event.reconciled===true),'not_paid');
           extra.outcome=event.type;
           keep=event.type==='uncertain';
           next=keep?'review':event.type==='none_dispensed'?'refund_pending':'delivered';
+          if(order.starCost && next==='refund_pending') {
+            const points=(await read(tx,'users',order.owner))?.points;
+            check(Number.isSafeInteger(points) && points>=0 && Number.isSafeInteger(points+order.starCost),'invalid_profile');
+            tx.update(ref('users',order.owner),{points:points+order.starCost});
+            next='stars_returned';
+          }
           if(next==='delivered') {
             const inventory={...machine?.inventory};
             for(const item of items) {

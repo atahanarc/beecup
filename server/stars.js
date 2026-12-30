@@ -14,6 +14,7 @@ export function settleStars(db,kind,id) {
         typeof row.owner!=='string' || !/^[A-Za-z0-9_-]{1,128}$/.test(row.owner)) {
       throw Error('ineligible_source');
     }
+    if(!sale) validateTopup(row);
     const profile=db.doc('users/'+row.owner);
     const award=db.doc(profile.path+'/starAwards/'+(sale?'order_'+id:'first_topup'));
     if ((await tx.get(award)).exists) return 0;
@@ -25,5 +26,48 @@ export function settleStars(db,kind,id) {
     tx.set(award,{kind,sourceId:id,delta,createdAt:Date.now()});
     tx.update(profile,{points:points+delta});
     return delta;
+  });
+}
+
+export const rewardCost=15;
+export const minimumCredit=40000;
+export function validateTopup({currency,amountCents}) {
+  if(currency!=='TRY' || !Number.isSafeInteger(amountCents) || amountCents<minimumCredit)
+    throw Error('minimum_topup_400_try');
+}
+
+// Internal only. The payment adapter must verify the captured payment, its
+// purpose, amount and owner against a server-created intent before crediting.
+export async function creditWallet(db,{paymentId,owner,currency,amountCents}) {
+  validateTopup({currency,amountCents});
+  for(const id of [paymentId,owner]) {
+    if(typeof id!=='string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || /^__.*__$/.test(id))
+      throw Error('invalid_id');
+  }
+  const credit=db.doc('walletCredits/'+paymentId);
+  const reference=db.doc('paymentRefs/'+paymentId);
+  const user=db.doc('users/'+owner);
+  const bonus=db.doc(user.path+'/starAwards/first_topup');
+  return db.runTransaction(async tx=>{
+    const prior=(await tx.get(credit)).data();
+    if(prior){
+      if(prior.owner!==owner || prior.amountCents!==amountCents || prior.currency!==currency)
+        throw Error('payment_reused');
+      return prior;
+    }
+    if((await tx.get(reference)).exists) throw Error('payment_reused');
+    const profile=(await tx.get(user)).data();
+    const delta=(await tx.get(bonus)).exists ? 0 : 10;
+    const before=Math.round(profile?.balance*100);
+    if(!Number.isSafeInteger(before) || before<0 || before/100!==profile?.balance ||
+       !Number.isSafeInteger(before+amountCents) || !Number.isSafeInteger(profile?.points) ||
+       profile.points<0 || !Number.isSafeInteger(profile.points+delta)) throw Error('invalid_profile');
+    const createdAt=Date.now();
+    const row={owner,currency,amountCents,state:'credited',createdAt,delta};
+    tx.set(reference,{walletCredit:paymentId});
+    tx.set(credit,row);
+    if(delta) tx.set(bonus,{kind:'topup',sourceId:paymentId,delta,createdAt});
+    tx.update(user,{balance:(before+amountCents)/100,points:profile.points+delta});
+    return row;
   });
 }

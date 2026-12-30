@@ -17,3 +17,9 @@ npx firebase emulators:exec --project demo-beecup --only firestore "node --test 
 ```
 
 Yeni siparişlerde müşteri özeti aynı işlemde users/{uid}/orderHistory/{orderId} yoluna yazılır. Sahip kimliği Firebase Auth UID olmalıdır. Ürün ve otomat adları sipariş anındaki haliyle saklanır. Mobil sorgu için security/firestore.rules içindeki sınırlı okuma izni gerekir. Önceden oluşturulan kayıtlar otomatik taşınmaz.
+
+## Yıldız ve bakiye
+
+Her yüklemeden önce validateTopup ile en az 40000 kuruş ve TRY kontrolü yapın. Sağlayıcıdan tahsilat, sahip, amaç ve tutar doğrulandıktan sonra creditWallet çağrılmalıdır. Tekil ödeme referansı ile bakiye ve ilk yüklemenin 10 yıldızı aynı işlemde kaydedilir. Eski hesapların geçmiş hakları ve bakiyeleri yayından önce kontrol edilmelidir.
+
+Ödül için reward true ve normal liste fiyatıyla bir adet ürün gönderilir. Sunucu tutarı sıfırlar. Rezervasyon aşamasında yıldız düşülmez. Güvenilir sunucu teslim öncesi redeem olayını oturum sahibi ve otomat kimliğiyle işler. Tekrar eden çağrılarda aynı sipariş kimliği kullanılmalıdır. Teslim komutu donanımda da aynı kimlikle tekilleştirilmelidir. Doğrulanmış teslim sonucunda rewardOrderId siparişle eşleşmelidir. Belirsiz teslimde inceleme gerekir. Ürün verilmediği doğrulanırsa yıldızlar geri eklenir.
