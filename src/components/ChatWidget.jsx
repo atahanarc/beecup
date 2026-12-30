@@ -6,7 +6,22 @@ import { Link } from 'react-router-dom';
 import { CONFIG, useAppContext } from '../context/AppContext';
 import { loadProducts } from '../services/catalogue';
 import { recommend } from '../services/suggestions';
-import { answer, getMenu, subscribeMenu, setMenu } from '../services/aiService';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
+import { useStoreLocation } from '../context/LocationContext';
+import { inventoryForSale } from '../services/records';
+import { asksNearest, setAssistantMenu, venueReply } from '../services/menuAssistant';
+import { withDistances } from '../services/chatDistance';
+import { getMenu, subscribeMenu, setMenu } from '../services/aiService';
+
+const live = import.meta.env.VITE_BEEBUL_LIVE === 'true';
+function locate() {
+    return new Promise(resolve => {
+        if (!navigator.geolocation) return resolve(null);
+        navigator.geolocation.getCurrentPosition(p => resolve(p.coords), () => resolve(null),
+            { maximumAge: 30000, timeout: 6000 });
+    }).catch(() => null);
+}
 
 const ChatWidget = () => {
     const [isOpen, setIsOpen] = useState(false);
@@ -16,6 +31,26 @@ const ChatWidget = () => {
     const [input, setInput] = useState("");
     const menu = useSyncExternalStore(subscribeMenu, getMenu);
     const { user } = useAppContext();
+    const { activeLocation } = useStoreLocation();
+    const memory = useRef({});
+    const sites = useRef(null);
+    useEffect(() => { memory.current = {}; }, [activeLocation?.id, user?.uid]);
+    useEffect(() => {
+        sites.current = null;
+        if (!isOpen || !live || !db) return;
+        return onSnapshot(collection(db, 'locations'), {includeMetadataChanges:true}, snap => {
+            sites.current = snap.metadata.fromCache ? null : snap.docs.map(doc => {
+                const row = doc.data();
+                return {
+                    id: doc.id, name: String(row.name || 'BeeCup'),
+                    address: [row.address,row.description,row.district].filter(v => typeof v === 'string').join(' '),
+                    aliases: Array.isArray(row.aliases) ? row.aliases.filter(v => typeof v === 'string') : [],
+                    latitude: row.latitude ?? row.lat, longitude: row.longitude ?? row.lng ?? row.long,
+                    active: row.status === 'active', stock: inventoryForSale(row)
+                };
+            });
+        }, () => { sites.current = null; });
+    }, [isOpen]);
     const [thinking, setThinking] = useState(false);
     const canRank = import.meta.env.VITE_GEMINI_FREE_VERIFIED === 'true' &&
         Boolean(import.meta.env.VITE_APPCHECK_SITE_KEY) &&
@@ -53,12 +88,30 @@ const ChatWidget = () => {
             } finally { setThinking(false); }
             return;
         }
-        if (!question) return;
+        if (!question || thinking) return;
+        const id = Date.now();
+        const nearest = live && asksNearest(question);
+        setThinking(true);
+        if (!choice) setInput('');
         setMessages(prev => [...prev.slice(-38),
-            { id: Date.now(), text: question, sender: 'user' },
-            { id: Date.now() + 1, question, sender: 'bot' }
+            { id, text: question, sender: 'user' },
+            { id:id+1, text:nearest ? 'Konumunu kontrol ediyorum…' : 'Menüye bakıyorum…', sender: 'bot' }
         ]);
-        if (!choice) setInput("");
+        let reply = 'Şu an yanıt veremedim. Biraz sonra tekrar dener misin?';
+        try {
+            const coords = nearest ? await locate() : null;
+            if (!menu?.length) await loadProducts().then(setMenu).catch(() => {});
+            const products = getMenu();
+            setAssistantMenu(products, products, live ? activeLocation?.id : undefined);
+            const rows = sites.current;
+            if (!live && /stok|otomat|dolap|yakın|yakin|nerede|var mı|var mi|gsü|gsu|gloria|forum|galatasaray/i.test(question))
+                reply = 'Şu an otomat stoklarını doğrulayamıyorum. Genel menüden ürün ve fiyat bilgisi verebilirim.';
+            else if (!live) reply = venueReply(question, null, memory.current);
+            else reply = venueReply(question, rows ? withDistances(rows, coords) : null, memory.current);
+        } finally {
+            setMessages(prev => prev.map(row => row.id === id+1 ? {...row,text:reply} : row));
+            setThinking(false);
+        }
     };
 
     return (
@@ -98,7 +151,7 @@ const ChatWidget = () => {
                                         ? 'bg-[#4F772D] text-white rounded-tr-none'
                                         : 'bg-white text-gray-700 shadow-sm border border-gray-100 rounded-tl-none'
                                         }`}>
-                                        {msg.question ? answer(msg.question, menu) : msg.text}
+                                        {msg.text}
                                     </div>
                                 </div>
                             ))}
@@ -113,7 +166,7 @@ const ChatWidget = () => {
                         {/* INPUT */}
                         <div className="p-3 bg-white border-t border-gray-100">
                             <div className="flex flex-wrap gap-1.5 mb-2">
-                                {['250 TL altı','En ucuz wrap',canRank ? 'Gemini ile seç' : 'Öğle önerisi'].map(text =>
+                                {[...(live ? ['En yakın otomat'] : []),'250 TL altı','En ucuz wrap',canRank ? 'Gemini ile seç' : 'Öğle önerisi'].map(text =>
                                     <button key={text} type="button" disabled={thinking || !menu?.length} onClick={()=>handleSend(text)}
                                         className="text-xs font-medium px-2.5 py-2 rounded-full bg-[#eff4dc] text-[#294a1b] hover:bg-[#ecf39e] disabled:opacity-50">{text}</button>)}
                             </div>
@@ -125,12 +178,12 @@ const ChatWidget = () => {
                                     type="text" maxLength={300}
                                     value={input}
                                     onChange={(e) => setInput(e.target.value)}
-                                    placeholder="Ürün adı veya kategori..."
+                                    placeholder={live ? "Otomat, ürün veya bütçe…" : "Ürün veya bütçe…"}
                                     className="min-w-0 flex-1 bg-gray-100 border-none rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-[#4F772D]/20 outline-none text-gray-700"
                                 />
                                 <button
                                     type="submit" aria-label="Gönder"
-                                    disabled={!input.trim()}
+                                    disabled={thinking || !input.trim()}
                                     className="bg-[#132A13] text-white p-2 rounded-xl hover:bg-[#4F772D] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <Send size={18} />

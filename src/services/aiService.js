@@ -10,8 +10,8 @@ export const getMenu = () => menu;
 export function setMenu(items) {
   menu = items === null ? null : items
     .filter(p => typeof p?.name === 'string' && p.name.trim())
-    .map(({ name, price, desc, cat, kcal, macros }) => ({
-      name, price, desc, cat: cat === 'Wrapaaa' ? 'Wrap' : cat,
+    .map(({ id, name, price, desc, cat, kcal, macros }) => ({
+      ...(typeof id === "string" && {id}), name, price, desc, cat: cat === 'Wrapaaa' ? 'Wrap' : cat,
       ...(['number','string'].includes(typeof kcal) && {kcal}),
       ...(['number','string'].includes(typeof macros?.protein) && {macros:{protein: macros.protein}})
     }));
