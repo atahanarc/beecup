@@ -439,3 +439,33 @@ test('birthday settings, Istanbul midnight, leap day, immutable date, concurrent
     assert.equal((await run('perks')).status,'session');
   }finally{await stopAdmin(app);}
 });
+
+test('mobile offers require owner opt-in and hide private, paused, expired, exhausted or redeemed codes',async()=>{
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST);
+  const app=initAdmin({projectId:'demo-beecup'},'offers');
+  try{
+    const db=adminStore(app);
+    const auth={verifyIdToken:async uid=>({uid,email_verified:uid!=='guest',email:uid==='staff'?'info@beecupco.com':'member@example.org'})};
+    const run=(uid,action,data={},time=101)=>promo(db,auth,uid,{code:'MOBILE',action,...data},()=>time);
+    for(const id of ['buyer','second','third'])await db.doc('users/'+id).set({points:5});
+    const cfg={start:100,end:200,stars:2,limit:2};
+    for(const code of ['MOBILE','SECRET']){
+      await run('staff','create',{...cfg,code});
+      await run('staff','toggle',{code,enabled:true});
+    }
+    assert.equal((await run('guest','featured')).status,'verify');
+    assert.equal((await run('buyer','feature',{enabled:true})).status,'denied');
+    assert.deepEqual((await run('buyer','featured')).items,[]);
+    await run('staff','feature',{enabled:true});
+    assert.deepEqual((await run('buyer','featured')).items,[{code:'MOBILE',stars:2,end:200}]);
+    for(const time of [99,200])assert.deepEqual((await run('buyer','featured',{},time)).items,[]);
+    await run('staff','toggle',{enabled:false});
+    assert.deepEqual((await run('buyer','featured')).items,[]);
+    await run('staff','toggle',{enabled:true});
+    await run('buyer','redeem');
+    assert.deepEqual((await run('buyer','featured')).items,[]);
+    assert.equal((await run('second','featured')).items.length,1);
+    await run('second','redeem');
+    assert.deepEqual((await run('third','featured')).items,[]);
+  }finally{await stopAdmin(app);}
+});

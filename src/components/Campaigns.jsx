@@ -59,6 +59,11 @@ export default function Campaigns(){
       <p>{time(row.start)} – {time(row.end)}</p>
       <p>{row.used}/{row.limit} kullanım · En fazla {row.stars*row.limit} yıldız</p>
       <p>{!row.enabled?'Kapalı':row.end<=Date.now()?'Sona erdi':row.used>=row.limit?'Tükendi':row.start>Date.now()?'Planlandı':'Aktif'}</p>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" disabled={busy} checked={row.featured===true}
+          onChange={e=>run({action:'feature',code:row.code,enabled:e.target.checked})}/>
+        Aktifken kodu mobil ana sayfada e-postası doğrulanmış üyelere göster
+      </label>
       <button className={button} disabled={busy || (!row.enabled && (row.end<=Date.now() || row.used>=row.limit))}
         onClick={()=>run({action:'toggle',code:row.code,enabled:!row.enabled})}>{row.enabled?'Durdur':'Etkinleştir'}</button>
     </article>)}
