@@ -343,13 +343,31 @@ test('private invitations require verified new accounts and cannot be counted tw
     await assertFails(getDoc(doc(alice,'inviteCodes/'+code)));
     const sender=env.authenticatedContext('sender').firestore();
     await assertFails(setDoc(doc(sender,'users/sender/private/invitations'),{count:90}));
+    const recipient=db.doc('users/recipient');
+    await recipient.update({points:-1});
+    await assert.rejects(run('recipient',code),/invalid_points/);
+    assert.equal((await run('sender')).count,0);
+    assert.equal((await db.doc('users/sender').get()).data().points,5);
+    await recipient.update({points:5});
     const twice=await Promise.all([run('recipient',code),run('recipient',code.toLowerCase())]);
     assert.deepEqual(twice.map(x=>x.status),['accepted','accepted']);
     assert.equal((await run('sender')).count,1);
     assert.equal((await run('recipient',(await run('other')).code)).status,'used');
-    assert.equal((await db.doc('users/sender').get()).data().points,5);
+    for(const [id,kind] of [['sender','inviteSent'],['recipient','inviteJoined']]){
+      const profile=db.doc('users/'+id);
+      assert.deepEqual((await profile.get()).data(),{points:10,balance:0});
+      for(const name of ['starHistory','starAwards']){
+        const records=await profile.collection(name).get();
+        assert.equal(records.size,1);
+        assert.equal(records.docs[0].data().kind,kind);
+        assert.equal(records.docs[0].data().delta,5);
+      }
+    }
+    assert.equal((await run('other',code)).bonus,5);
+    assert.equal((await db.doc('users/sender').get()).data().points,15);
+    assert.equal((await run('sender')).count,2);
     assert.equal(await closeAccount(db,auth,'sender',1000000),'deleted');
     assert.equal((await db.doc('inviteCodes/'+code).get()).exists,false);
-    assert.equal((await run('other',code)).status,'invalid');
+    assert.equal((await run('earlier',code)).status,'invalid');
   }finally{await stopAdmin(app);}
 });

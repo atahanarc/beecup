@@ -15,9 +15,10 @@ export default function Invitations({uid}){
     }catch(error){if(error.name!=='AbortError')setNotice(text);}
   }
   return <details className="bg-white rounded-3xl p-6 mb-8" onToggle={e=>{if(e.currentTarget.open)run();}}>
-    <summary className="cursor-pointer font-bold text-[#173C29]">Arkadaşını davet et</summary>
+    <summary className="cursor-pointer font-bold text-[#173C29]">Davet et ve 5 yıldız kazan</summary>
     <div className="grid gap-3 mt-4">
       {summary && <>
+        <p>Yeni üye olan arkadaşın e-postasını doğrulayıp kodunu kullandığında ikiniz de 5 yıldız kazanırsınız. Arkadaşının üyelik hediyesiyle birlikte toplam 10 yıldızı olur.</p>
         <p>Kodun <strong>{summary.code}</strong> · Kabul edilen davetler {summary.count}</p>
         <button className={button} onClick={share}>Kodumu paylaş</button>
         <p role="status" className="break-words">{notice}</p>
