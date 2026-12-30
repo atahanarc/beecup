@@ -1,3 +1,4 @@
+import StarHistory from '../components/StarHistory';
 import React from 'react';
 import {db} from '../firebase';
 import {onSnapshot,doc} from 'firebase/firestore';
@@ -68,6 +69,7 @@ const Profile = () => {
                     </div>
                 </div>
                 
+                {uid && <StarHistory key={uid} uid={uid}/>}
                 {/* Sipariş Geçmişi */}
                 <div className="bg-white p-12 rounded-[2rem] border border-gray-100 text-center mb-8">
                     <History size={32} className="mx-auto text-gray-300 mb-4"/>

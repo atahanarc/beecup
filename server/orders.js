@@ -1,4 +1,4 @@
-import {rewardCost} from './stars.js';
+import {rewardCost,awardDelivery,movement} from './stars.js';
 // Private server module. Inject an Admin Firestore client. Never dispatch raw client
 // events to these functions. Provider signatures and machine identity are checked
 // by the respective adapters before invoking these transaction boundaries.
@@ -137,6 +137,7 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
           const points=(await read(tx,'users',order.owner))?.points;
           check(Number.isSafeInteger(points) && points>=order.starCost,'insufficient_stars');
           tx.update(ref('users',order.owner),{points:points-order.starCost});
+          movement(tx,ref('users',order.owner),'redeem_'+orderId,'redeem',-order.starCost,at);
           extra.redeemedAt=at;
           keep=true;
           next='redeemed';
@@ -170,9 +171,15 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
             const points=(await read(tx,'users',order.owner))?.points;
             check(Number.isSafeInteger(points) && points>=0 && Number.isSafeInteger(points+order.starCost),'invalid_profile');
             tx.update(ref('users',order.owner),{points:points+order.starCost});
+            movement(tx,ref('users',order.owner),'return_'+orderId,'return',order.starCost,at);
             next='stars_returned';
           }
           if(next==='delivered') {
+            if (!order.starCost && order.amountCents>0) {
+              const result=await awardDelivery(tx,ref('users',order.owner),orderId,at);
+              // Never block confirmed physical delivery for a missing loyalty profile.
+              if(result===null) extra.starAwardPending=true;
+            }
             const inventory={...machine?.inventory};
             for(const item of items) {
               const before=quantity(inventory[item.id] ?? 0);

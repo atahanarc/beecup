@@ -185,6 +185,10 @@ test('minimum TRY 400 on every topup, one bonus, no double credit',async()=>{
     await assert.rejects(pay('tiny2',39999),/minimum/);
     await assert.rejects(pay('first400',60000),/reused/);
     await pay('again',40001);
+    const entries=(await profile.collection('starHistory').get()).docs;
+    assert.equal(entries.length,1);
+    assert.deepEqual(Object.keys(entries[0].data()).sort(),['createdAt','delta','kind']);
+    assert.equal(entries[0].data().delta,10);
     assert.deepEqual((await profile.get()).data(),{points:15,balance:800.01});
   });
 });
@@ -227,4 +231,61 @@ test('no debit for cancellation, uncertain vend waits, confirmed failure restore
   for(let i=0;i<2;i++) await transition('return',{...receipt,type:'none_dispensed',reconciled:true});
   assert.equal((await user.get()).data().points,16);
   assert.equal((await site.get()).data().inventory.restore,1);
+  const rows=(await user.collection('starHistory').get()).docs;
+  assert.deepEqual(rows.map(d=>d.data().delta).sort((a,b)=>a-b),[-15,15]);
+}));
+
+import {writeBatch,serverTimestamp} from 'firebase/firestore';
+test('history is private and signup can record only the initial five stars once',async()=>{
+  const customer=env.authenticatedContext('welcome',{email:'welcome@example.org'}).firestore();
+  const path='users/welcome/starHistory/welcome';
+  const entry=doc(customer,path);
+  const welcome={kind:'welcome',delta:5,createdAt:serverTimestamp()};
+  await assertFails(setDoc(entry,welcome));
+  const signup=delta=>{
+    const batch=writeBatch(customer);
+    batch.set(doc(customer,'users/welcome'),{fullName:'Welcome',email:'welcome@example.org',phone:'',
+      allowSms:false,allowEmail:false,points:5,balance:0,createdAt:new Date().toISOString()});
+    batch.set(entry,{...welcome,delta});
+    return batch.commit();
+  };
+  await assertFails(signup(15));
+  await assertSucceeds(signup(5));
+  await assertFails(setDoc(entry,welcome));
+  await assertFails(deleteDoc(entry));
+  await assertFails(setDoc(doc(customer,'users/welcome/starHistory/return_fake'),{...welcome,delta:15}));
+  const list=d=>query(collection(d,'users/welcome/starHistory'),orderBy('createdAt','desc'),limit(21));
+  assert.equal((await getDocs(list(customer))).size,1);
+  for(const d of [bob,guest,admin]) {
+    await assertFails(getDoc(doc(d,path)));
+    await assertFails(getDocs(list(d)));
+  }
+});
+test('confirmed paid delivery credits exactly once even across settlement retries',()=>checkout('ledger',async({reserve,input,site,transition,payment,receipt})=>{
+  const db=site.firestore;
+  const profile=db.doc('users/ledger');
+  await profile.set({points:5});
+  await reserve('receipt','ledger',input);
+  await transition('receipt',payment);
+  assert.equal((await profile.get()).data().points,5);
+  await transition('receipt',receipt);
+  await transition('receipt',receipt);
+  assert.equal(await settleStars(db,'order','receipt'),0);
+  assert.equal((await profile.get()).data().points,6);
+  const rows=(await profile.collection('starHistory').get()).docs;
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].data().delta,1);
+  assert.equal(rows[0].data().kind,'order');
+}));
+test('missing profile does not block delivery and retries clear the pending flag',()=>checkout('repair',async({reserve,input,site,transition,payment,receipt})=>{
+  const db=site.firestore;
+  await reserve('pending','repair',input);
+  await transition('pending',payment);
+  const delivered=await transition('pending',receipt);
+  assert.equal(delivered.state,'delivered');
+  assert.equal(delivered.starAwardPending,true);
+  await db.doc('users/repair').set({points:5});
+  assert.equal(await settleStars(db,'order','pending'),1);
+  assert.equal((await db.doc('orders/pending').get()).data().starAwardPending,false);
+  assert.equal(await settleStars(db,'order','pending'),0);
 }));

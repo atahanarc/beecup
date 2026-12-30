@@ -1,6 +1,22 @@
 // Internal settlement only. No client endpoint. Call after a verified ledger
 // commit and retry on failure. A wallet credit must be written by the payment
 // service only after funds have actually been credited to the user.
+// This projection never exposes provider IDs or the internal ledger to clients.
+export function movement(tx,profile,id,kind,delta,at) {
+  tx.set(profile.collection('starHistory').doc(id),{kind,delta,createdAt:new Date(at)});
+}
+
+export async function awardDelivery(tx,profile,id,at) {
+  const award=profile.collection('starAwards').doc('order_'+id);
+  if ((await tx.get(award)).exists) return 0;
+  const points=(await tx.get(profile)).data()?.points;
+  if (!Number.isSafeInteger(points) || points<0 || !Number.isSafeInteger(points+1)) return null;
+  tx.set(award,{kind:'order',sourceId:id,delta:1,createdAt:at});
+  movement(tx,profile,award.id,'order',1,at);
+  tx.update(profile,{points:points+1});
+  return 1;
+}
+
 export function settleStars(db,kind,id) {
   const sale=kind==='order';
   if ((!sale && kind!=='topup') || typeof id!=='string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
@@ -16,14 +32,22 @@ export function settleStars(db,kind,id) {
     }
     if(!sale) validateTopup(row);
     const profile=db.doc('users/'+row.owner);
-    const award=db.doc(profile.path+'/starAwards/'+(sale?'order_'+id:'first_topup'));
+    if(sale) {
+      const result=await awardDelivery(tx,profile,id,Date.now());
+      if(result===null) throw Error('invalid_profile');
+      if(row.starAwardPending) tx.update(source,{starAwardPending:false});
+      return result;
+    }
+    const award=profile.collection('starAwards').doc('first_topup');
     if ((await tx.get(award)).exists) return 0;
     const points=(await tx.get(profile)).data()?.points;
-    const delta=sale?1:10;
+    const delta=10;
     if (!Number.isSafeInteger(points) || points<0 || !Number.isSafeInteger(points+delta)) {
       throw Error('invalid_profile');
     }
-    tx.set(award,{kind,sourceId:id,delta,createdAt:Date.now()});
+    const createdAt=Date.now();
+    tx.set(award,{kind,sourceId:id,delta,createdAt});
+    movement(tx,profile,award.id,kind,delta,createdAt);
     tx.update(profile,{points:points+delta});
     return delta;
   });
@@ -66,6 +90,7 @@ export async function creditWallet(db,{paymentId,owner,currency,amountCents}) {
     const row={owner,currency,amountCents,state:'credited',createdAt,delta};
     tx.set(reference,{walletCredit:paymentId});
     tx.set(credit,row);
+    if(delta) movement(tx,user,bonus.id,'topup',delta,createdAt);
     if(delta) tx.set(bonus,{kind:'topup',sourceId:paymentId,delta,createdAt});
     tx.update(user,{balance:(before+amountCents)/100,points:profile.points+delta});
     return row;
