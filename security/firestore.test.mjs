@@ -121,3 +121,27 @@ test('clients cannot write payment or reservation records',async()=>{
     }
   }
 });
+
+import {limit,orderBy,query} from 'firebase/firestore';
+test('private history follows delivery, preserves names and omits payment data',()=>checkout('history',async({reserve,transition,input,site,payment,receipt})=>{
+  await site.update({name:'Forum'});
+  await reserve('first','alice',input);
+  const path='users/alice/orderHistory/first';
+  const record=doc(alice,path);
+  assert.equal((await getDoc(record)).data().state,'reserved');
+  await transition('first',payment);
+  assert.equal((await getDoc(record)).data().state,'paid');
+  await site.update({name:'Changed'});
+  await transition('first',receipt);
+  const list=collection(alice,'users/alice/orderHistory');
+  const rows=await getDocs(query(list,orderBy('createdAt','desc'),limit(20)));
+  assert.equal(rows.size,1);
+  assert.deepEqual(rows.docs[0].data(),{state:'delivered',machineName:'Forum',items:[{...input.items[0],name:'Bowl'}],createdAt:1000,updatedAt:1000,expiresAt:1100,amountCents:3215});
+  await assertFails(getDocs(list));
+  await assertFails(updateDoc(record,{state:'refunded'}));
+  await assertFails(deleteDoc(record));
+  for(const other of [guest,bob,admin]){
+    await assertFails(getDoc(doc(other,path)));
+    await assertFails(getDocs(query(collection(other,'users/alice/orderHistory'),limit(20))));
+  }
+}));

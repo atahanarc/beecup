@@ -45,6 +45,15 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
   const ref=(name,id)=>db.doc(name+'/'+key(id));
   const read=async(tx,name,id)=>(await tx.get(ref(name,id))).data();
 
+  // Publish only customer-visible fields in the same transaction.
+  function publish(tx,order) {
+    const {owner,orderId,machineName,items,amountCents,createdAt,expiresAt,state}=order;
+    tx.set(db.doc('users/'+key(owner)+'/orderHistory/'+key(orderId)),{
+      machineName,items,amountCents,createdAt,expiresAt,state,
+      updatedAt:order.updatedAt ?? createdAt
+    });
+  }
+
   // orderId is a stable server-issued attempt ID, owner is from a verified session.
   async function reserve(orderId,owner,input) {
     check(typeof owner==='string' && owner.length>0,'missing_owner');
@@ -56,8 +65,10 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
       if(prior) {
         check(prior.owner===owner && prior.fingerprint===fingerprint,'attempt_conflict');
         if(prior.state==='reserved' && prior.expiresAt<=now()) {
-          tx.update(ref('orders',orderId),{state:'expired'});
-          return {...prior,state:'expired'};
+          const update={state:'expired',updatedAt:now()};
+          tx.update(ref('orders',orderId),update);
+          publish(tx,{...prior,...update});
+          return {...prior,...update};
         }
         return prior;
       }
@@ -74,9 +85,11 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
         check(quantity(machine.inventory?.[item.id] ?? 0)-held(holds,item.id)>=item.quantity,'insufficient_stock');
       });
       const expiresAt=createdAt+ttlMs;
-      const order={...quote,orderId,owner,fingerprint,createdAt,expiresAt,state:'reserved'};
+      const order={...quote,machineName:machine.name || machineId,
+        items:items.map((item,n)=>({...item,name:products[n].name.trim()})),orderId,owner,fingerprint,createdAt,expiresAt,state:'reserved'};
       tx.set(ref('machineHolds',machineId),{holds:[...holds,{orderId,items,expiresAt}]});
       tx.set(ref('orders',orderId),order);
+      publish(tx,order);
       return order;
     });
   }
@@ -152,6 +165,7 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
       tx.set(ref('machineHolds',machineId),{holds:others});
       const update={state:next,updatedAt:at,...extra};
       tx.update(ref('orders',orderId),update);
+      publish(tx,{...order,...update});
       return {...order,...update};
     });
   }

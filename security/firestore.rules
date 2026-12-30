@@ -19,6 +19,10 @@ service cloud.firestore {
       allow write: if owner();
     }
 
+    match /users/{uid}/orderHistory/{orderId} {
+      allow get: if self(uid);
+      allow list: if self(uid) && request.query.limit <= 100;
+    }
     match /users/{uid} {
       allow get: if self(uid) || owner();
       allow list: if owner();

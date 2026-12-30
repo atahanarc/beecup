@@ -15,3 +15,5 @@ security dizininde bağımlılıklar kurulduktan sonra çalıştır.
 ```sh
 npx firebase emulators:exec --project demo-beecup --only firestore "node --test firestore.test.mjs"
 ```
+
+Yeni siparişlerde müşteri özeti aynı işlemde users/{uid}/orderHistory/{orderId} yoluna yazılır. Sahip kimliği Firebase Auth UID olmalıdır. Ürün ve otomat adları sipariş anındaki haliyle saklanır. Mobil sorgu için security/firestore.rules içindeki sınırlı okuma izni gerekir. Önceden oluşturulan kayıtlar otomatik taşınmaz.
