@@ -1,3 +1,4 @@
+import Campaigns from '../components/Campaigns';
 import {panelRecord,sameInventory} from '../services/records';
 import { clearCatalogue } from '../services/catalogue';
 import { productImage, imageError } from '../services/productImage';
@@ -326,13 +327,15 @@ const AdminPage = () => {
                         className={'py-2 px-1 md:px-4 font-bold text-sm md:text-lg md:whitespace-nowrap ' + (activeTab === 'insights' ? 'text-[#4F772D] border-b-4 border-[#4F772D]' : 'text-gray-400 hover:text-gray-600')}>
                         Analizler
                     </button>
+                    <button onClick={()=>handleTabChange('campaigns')} className={'py-2 px-1 font-bold '+(activeTab==='campaigns'?'text-[#4F772D] border-b-4 border-[#4F772D]':'text-gray-500')}>Kampanyalar</button>
                 </div>
+                {activeTab === 'campaigns' && <Campaigns/>}
                 {activeTab === 'insights' && <React.Suspense fallback={<p>Analizler yükleniyor…</p>}>
                     <Insights products={products} locations={locations}/>
                 </React.Suspense>}
 
                 {/* BAŞLIK & EKLE BUTONU (Inventory dışındaki tablar için) */}
-                {activeTab !== 'inventory' && activeTab !== 'insights' && (
+                {activeTab !== 'inventory' && activeTab !== 'insights' && activeTab !== 'campaigns' && (
                     <div className="flex justify-between items-center mb-6">
                         <h1 className="text-lg sm:text-2xl font-bold text-gray-800">
                             {activeTab === 'products' ? 'Ürün Yönetimi' : 'Lokasyon Yönetimi'}
@@ -408,7 +411,7 @@ const AdminPage = () => {
 
 
                 {/* --- FORM ALANI (Ürün/Lokasyon Ekleme) --- */}
-                {isAdding && activeTab !== 'inventory' && activeTab !== 'insights' && (
+                {isAdding && activeTab !== 'inventory' && activeTab !== 'insights' && activeTab !== 'campaigns' && (
                     <div className="bg-white p-8 rounded-3xl shadow-xl mb-10 border border-gray-200 animate-in fade-in slide-in-from-top-4">
                         <div className="flex justify-between items-center mb-6 pb-4 border-b border-gray-100">
                             <h2 className="text-xl font-bold text-[#132A13] flex items-center gap-2">

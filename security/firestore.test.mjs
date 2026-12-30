@@ -371,3 +371,40 @@ test('private invitations require verified new accounts and cannot be counted tw
     assert.equal((await run('earlier',code)).status,'invalid');
   }finally{await stopAdmin(app);}
 });
+
+import {promo} from '../server/promos.js';
+test('promo authorization, dates, duplicate requests, pause and competing claims',async()=>{
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST);
+  const app=initAdmin({projectId:'demo-beecup'},'promo');
+  try{
+    const db=adminStore(app);
+    const auth={verifyIdToken:async uid=>({uid,email_verified:uid!=='guest',email:uid==='staff'?'info@beecupco.com':'test@example.org'})};
+    const code='TEST-ABC';
+    const run=async(uid,action='redeem',data={},time=100)=> (await promo(db,auth,uid,{code,action,...data},()=>time)).status;
+    for(const id of ['p1','p2','p3'])await db.doc('users/'+id).set({points:5});
+    const cfg={start:100,end:200,stars:5,limit:2};
+    assert.equal(await run('p1','create',cfg),'denied');
+    assert.equal(await run('p1','list'),'denied');
+    assert.equal(await run('guest'),'verify');
+    assert.equal(await run('staff','create',{...cfg,stars:-1}),'invalid');
+    assert.equal(await run('staff','create',cfg),'ok');
+    assert.equal(await run('staff','create',cfg),'exists');
+    await assertFails(getDoc(doc(alice,'promotions/'+code)));
+    await assertFails(setDoc(doc(alice,'promotions/'+code),cfg));
+    assert.equal(await run('p1'),'inactive');
+    assert.equal(await run('staff','toggle',{enabled:true}),'ok');
+    assert.equal(await run('p1','redeem',{},99),'inactive');
+    assert.equal(await run('p1','redeem',{},200),'inactive');
+    assert.deepEqual((await Promise.all([run('p1','redeem',{code:' test-abc ',stars:1000}),run('p1')])).sort(),['ok','used']);
+    assert.equal((await db.doc('users/p1').get()).data().points,10);
+    assert.equal((await db.doc('users/p1/starHistory/promo_'+code).get()).data().delta,5);
+    await run('staff','toggle',{enabled:false});
+    assert.equal(await run('p2'),'inactive');
+    await run('staff','toggle',{enabled:true});
+    assert.deepEqual((await Promise.all([run('p2'),run('p3')])).sort(),['inactive','ok']);
+    assert.equal((await db.doc('promotions/'+code).get()).data().used,2);
+    for(let i=0;i<6;i++)await run('p2','redeem',{code:'MISSING'});
+    assert.equal(await run('p2','redeem',{code:'MISSING'}),'slow');
+    assert.equal(await run('p2','redeem',{code:'MISSING'},61000),'inactive');
+  }finally{await stopAdmin(app);}
+});
