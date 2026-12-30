@@ -1,3 +1,4 @@
+import {membership} from './membership.js';
 import {movement} from './stars.js';
 
 const istanbul=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul'});
@@ -13,12 +14,12 @@ function anniversary(date,year){
 async function badges(profile){
   const count=async kind=>(await profile.collection('starAwards').where('kind','==',kind).count().get()).data().count;
   const [orders,loads,invites]=await Promise.all(['order','topup','inviteSent'].map(count));
-  return [
+  return {membership:membership(orders),badges:[
     {name:'İlk Adım',unit:'sipariş',count:orders,goal:1},
     {name:'İlk Yükleme',unit:'yükleme',count:loads,goal:1},
     {name:'BeeCup Elçisi',unit:'kabul edilen davet',count:invites,goal:5},
     {name:'Müdavim',unit:'sipariş',count:orders,goal:50}
-  ];
+  ]};
 }
 
 export async function perks(db,uid,input,clock){
@@ -48,8 +49,8 @@ export async function perks(db,uid,input,clock){
       movement(tx,profile,award.id,'birthday',stars,now);
       state='claimed';
     }
-    return {status:'ok',birthday:{state,stars:active?stars:0}};
+    return {status:'ok',birthday:{state,year,stars:active?stars:0}};
   });
-  if(result.status==='ok')result.badges=await badges(profile);
+  if(result.status==='ok')Object.assign(result,await badges(profile));
   return result;
 }

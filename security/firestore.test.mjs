@@ -469,3 +469,28 @@ test('mobile offers require owner opt-in and hide private, paused, expired, exha
     assert.deepEqual((await run('third','featured')).items,[]);
   }finally{await stopAdmin(app);}
 });
+
+test('member campaigns enforce verified delivery counts even with leaked codes and forged levels',async()=>{
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST);
+  const app=initAdmin({projectId:'demo-beecup'},'tiers');
+  try{
+    const db=adminStore(app),member=db.doc('users/flower');
+    await member.set({points:500});
+    const auth={verifyIdToken:async uid=>({uid,email_verified:true,email:uid==='staff'?'info@beecupco.com':'test@example.org'})};
+    const run=(action,extra={},uid='flower')=>promo(db,auth,uid,{action,code:'FLOWER',...extra},()=>100);
+    const cfg={stars:1,start:1,end:200,limit:5,minimum:5};
+    assert.equal((await run('create',{...cfg,minimum:7},'staff')).status,'invalid');
+    for(const action of ['create','feature','toggle'])assert.equal((await run(action,{...cfg,enabled:true},'staff')).status,'ok');
+    await member.collection('starAwards').add({kind:'inviteSent'});
+    for(let i=0;i<4;i++)await member.collection('starAwards').add({kind:'order'});
+    assert.equal((await run('perks')).membership.remaining,1);
+    assert.equal((await run('featured')).items.length,0);
+    assert.equal((await run('redeem',{minimum:0,orders:100})).status,'inactive');
+    await member.collection('starAwards').add({kind:'order'});
+    assert.equal((await run('featured')).items[0].code,'FLOWER');
+    assert.equal((await run('redeem')).status,'ok');
+    assert.equal((await run('perks')).membership.name,'Çiçek');
+    for(let i=0;i<10;i++)await member.collection('starAwards').add({kind:'order'});
+    assert.equal((await run('perks')).membership.name,'Petek');
+  }finally{await stopAdmin(app);}
+});

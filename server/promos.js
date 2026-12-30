@@ -1,3 +1,4 @@
+import {qualifies} from './membership.js';
 import {perks} from './perks.js';
 import {movement} from './stars.js';
 
@@ -17,9 +18,10 @@ export async function promo(db,auth,token,input,clock=Date.now){
     const [member,closing]=await db.getAll(profile,db.doc('accountClosures/'+user.uid));
     if(!member.exists || closing.exists)return {status:'session'};
     const snap=await db.collection('promotions').where('featured','==',true).get();
+    const orders=snap.docs.some(d=>d.data().minimum)?(await profile.collection('starAwards').where('kind','==','order').count().get()).data().count:0;
     const deals=snap.docs.flatMap(doc=>{
       const c=doc.data();
-      if(!valid(c) || c.enabled!==true || now<c.start || now>=c.end ||
+      if(!qualifies(c.minimum??0,orders) || !valid(c) || c.enabled!==true || now<c.start || now>=c.end ||
         !Number.isSafeInteger(c.used) || c.used<0 || c.used>=c.limit)return [];
       return [{code:doc.id,stars:c.stars,end:c.end}];
     }).sort((a,b)=>a.end-b.end);
@@ -43,9 +45,10 @@ export async function promo(db,auth,token,input,clock=Date.now){
   return db.runTransaction(async tx=>{
     const now=clock();
     if(action==='create'){
-      if(!valid({stars,limit,start,end}) || end<=now)return {status:'invalid'};
+      const minimum=input.minimum??0;
+      if(!qualifies(minimum,Infinity) || !valid({stars,limit,start,end}) || end<=now)return {status:'invalid'};
       if((await tx.get(ref)).exists)return {status:'exists'};
-      tx.create(ref,{stars,limit,start,end,enabled:false,used:0,created:now});
+      tx.create(ref,{minimum,stars,limit,start,end,enabled:false,used:0,created:now});
       return {status:'ok'};
     }
     if(action==='feature' && typeof enabled==='boolean'){
@@ -70,8 +73,9 @@ export async function promo(db,auth,token,input,clock=Date.now){
     const [campaign,prior]=await tx.getAll(ref,award);
     if(prior.exists)return {status:'used'};
     const c=campaign.data();
+    const earned=c?.minimum?(await tx.get(profile.collection('starAwards').where('kind','==','order').limit(15))).size:0;
     tx.set(throttle,{...window,count:window.count+1});
-    if(!c || !valid(c) || c.enabled!==true || now<c.start || now>=c.end ||
+    if(!c || !qualifies(c.minimum??0,earned) || !valid(c) || c.enabled!==true || now<c.start || now>=c.end ||
       !Number.isSafeInteger(c.used) || c.used<0 || c.used>=c.limit)return {status:'inactive'};
     const points=member.data().points;
     if(!Number.isSafeInteger(points) || points<0 || !Number.isSafeInteger(points+c.stars))throw Error('points');

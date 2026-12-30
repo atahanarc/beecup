@@ -5,6 +5,9 @@ import {usePerks} from '../services/usePerks';
 function Content({uid}){
   const p=usePerks(auth,uid,'');
   return <div className="grid gap-3 mt-4">
+    {p.level && <div className="rounded-2xl bg-[#FFF1CA] text-[#193C29] p-4">
+      <strong>{p.level.name} · {p.level.orders} ücretli teslimat</strong><p>{p.progress}</p>
+    </div>}
     <div className="grid gap-2 sm:grid-cols-2">
       {p.data?.badges.map(b=>{
         const earned=b.count>=b.goal;
