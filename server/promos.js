@@ -1,3 +1,4 @@
+import {perks} from './perks.js';
 import {movement} from './stars.js';
 
 const positive=n=>Number.isSafeInteger(n) && n>0;
@@ -9,11 +10,17 @@ export async function promo(db,auth,token,input,clock=Date.now){
   try {user=await auth.verifyIdToken(token,true);} catch{return {status:'session'};}
   if(!user?.uid || !/^[\w-]{1,128}$/.test(user.uid) || user.email_verified!==true) return {status:'verify'};
   const {action,stars,limit,start,end,enabled}=input||{};
+  if(['perks','birthday','saveBirthDate'].includes(action))return perks(db,user.uid,input,clock);
   if(action!=='redeem' && user.email!=='info@beecupco.com') return {status:'denied'};
+  if(action==='birthdaySettings'){
+    if(typeof enabled!=='boolean' || (enabled && !positive(stars)))return {status:'invalid'};
+    await db.doc('settings/birthday').set({enabled,stars:enabled?stars:0});
+    return {status:'ok'};
+  }
   const campaigns=db.collection('promotions');
   if(action==='list'){
     const snap=await campaigns.orderBy('created','desc').get();
-    return {status:'ok',items:snap.docs.map(d=>({code:d.id,...d.data()}))};
+    return {status:'ok',birthday:(await db.doc('settings/birthday').get()).data()||{enabled:false},items:snap.docs.map(d=>({code:d.id,...d.data()}))};
   }
   const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
   if(!/^[A-Z0-9-]{6,32}$/.test(code))return {status:'invalid'};

@@ -1,3 +1,4 @@
+import Perks from '../components/Perks';
 import Promo from '../components/Promo';
 import Invitations from '../components/Invitations';
 import {mobileNumber,phoneHelp,requestClosure,confirmation} from '../services/account';
@@ -94,6 +95,7 @@ const Profile = () => {
                     <button className="rounded-xl bg-[#36571F] text-white px-5 py-3 disabled:opacity-50" disabled={busy || draft?.uid!==uid} onClick={savePhone}>Kaydet</button>
                   </div>
                 </section>}
+                {uid && <Perks key={'perks-'+uid} uid={uid}/>}
                 {uid && <Promo key={'promo-'+uid} uid={uid}/>}
                 {uid && <Invitations key={'invite-'+uid} uid={uid}/>}
                 {uid && <StarHistory key={'history-'+uid} uid={uid}/>}

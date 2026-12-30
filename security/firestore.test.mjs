@@ -408,3 +408,34 @@ test('promo authorization, dates, duplicate requests, pause and competing claims
     assert.equal(await run('p2','redeem',{code:'MISSING'},61000),'inactive');
   }finally{await stopAdmin(app);}
 });
+
+test('birthday settings, Istanbul midnight, leap day, immutable date, concurrent claims and badge counts',async()=>{
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST);
+  const app=initAdmin({projectId:'demo-beecup'},'perks');
+  try{
+    const db=adminStore(app),profile=db.doc('users/celebrate');
+    const auth={verifyIdToken:async uid=>({uid,email_verified:true,email:uid==='staff'?'info@beecupco.com':'member@example.org'})};
+    const run=(action,data={},time='2027-02-27T21:00:00Z',uid='celebrate')=>promo(db,auth,uid,{action,...data},()=>Date.parse(time));
+    await profile.set({points:5,birthDate:'2026-12-01T09:30:05.000Z'});
+    const cfg={enabled:true,stars:3};
+    assert.equal((await run('birthday')).status,'unavailable');
+    assert.equal((await run('birthdaySettings',cfg)).status,'denied');
+    await assertFails(setDoc(doc(alice,'settings/birthday'),cfg));
+    assert.equal((await run('birthdaySettings',{enabled:true,stars:-1},undefined,'staff')).status,'invalid');
+    assert.equal((await run('birthdaySettings',cfg,undefined,'staff')).status,'ok');
+    assert.equal((await run('saveBirthDate',{birthDate:'2001-02-29'})).status,'date');
+    assert.equal((await run('saveBirthDate',{birthDate:'2000-02-29'})).birthday.state,'ready');
+    assert.equal((await run('saveBirthDate',{birthDate:'2000-02-28'})).status,'date');
+    assert.equal((await run('birthday',{},'2027-02-27T20:59:59Z')).status,'unavailable');
+    const claims=await Promise.all([run('birthday',{stars:999}),run('birthday')]);
+    assert.deepEqual(claims.map(x=>x.status).sort(),['claimed','ok']);
+    assert.equal((await profile.get()).data().points,8);
+    assert.equal((await db.doc('users/celebrate/starHistory/birthday_2027').get()).data().delta,3);
+    await profile.collection('starAwards').add({kind:'order'});
+    assert.deepEqual((await run('perks')).badges.map(b=>b.count),[1,0,0,1]);
+    assert.equal((await run('birthday',{},'2028-02-28T12:00:00Z')).status,'unavailable');
+    assert.equal((await run('birthday',{},'2028-02-29T12:00:00Z')).status,'ok');
+    await db.doc('accountClosures/celebrate').set({pending:true});
+    assert.equal((await run('perks')).status,'session');
+  }finally{await stopAdmin(app);}
+});

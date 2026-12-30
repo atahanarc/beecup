@@ -7,6 +7,7 @@ const button='rounded-xl bg-[#315D30] text-white px-4 py-3 disabled:opacity-50';
 const fields=[['code','Kod (6–32 karakter, A–Z, 0–9 veya tire)','text'],['stars','Kişi başına yıldız','number'],
   ['limit','Toplam kullanım sınırı','number'],['start','Başlangıç','datetime-local'],['end','Bitiş','datetime-local']];
 export default function Campaigns(){
+  const [birthday,setBirthday]=useState(null);
   const [rows,setRows]=useState([]);
   const [busy,wait]=useState(false);
   const [message,note]=useState('');
@@ -17,7 +18,7 @@ export default function Campaigns(){
     try{
       if(change)await promoRequest(auth,uid,'',change);
       const result=await promoRequest(auth,uid,'',{action:'list'});
-      setRows(result.items);
+      setRows(result.items);setBirthday(result.birthday);
       if(change)note(change.action==='create'?'Kampanya kapalı olarak kaydedildi.':'Durum güncellendi.');
     }catch(e){note(promoError(e));}finally{wait(false);}
   }
@@ -39,6 +40,18 @@ export default function Campaigns(){
       </label>)}
       <button disabled={busy} className={button}>Kapalı olarak kaydet</button>
     </form>
+    {birthday && <form className="mt-6 border-t pt-4 grid gap-3" onSubmit={e=>{
+      e.preventDefault();
+      const stars=Number(new FormData(e.currentTarget).get('stars'));
+      void run({action:'birthdaySettings',enabled:!birthday.enabled,stars});
+    }}>
+      <h3 className="font-bold">Doğum günü hediyesi · {birthday.enabled?birthday.stars+' yıldız':'Kapalı'}</h3>
+      <p>E-postası doğrulanmış her üye, beyan ettiği doğum gününde yılda bir kez hediyesini alabilir. 29 Şubat doğumlular kısa yıllarda 28 Şubat’ta alabilir.</p>
+      {!birthday.enabled && <label>Hediye yıldız sayısı
+        <input className="border rounded-xl p-3 ml-2" required name="stars" type="number" min="1" step="1"/>
+      </label>}
+      <button className={button} disabled={busy}>{birthday.enabled?'Doğum günü hediyesini kapat':'Doğum günü hediyesini etkinleştir'}</button>
+    </form>}
     <p className="py-3" role="status">{message}</p>
     <button disabled={busy} className="font-bold underline py-2" onClick={()=>run()}>Listeyi yenile</button>
     {rows.map(row=><article key={row.code} className="border-t py-4 grid gap-2">
