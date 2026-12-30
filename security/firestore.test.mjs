@@ -323,3 +323,33 @@ test('closure protects balance, unresolved orders, stale sessions and cleans pro
     assert.equal(await run(),'deleted');
   }finally{await stopAdmin(app);}
 });
+
+import {invite} from '../server/invites.js';
+test('private invitations require verified new accounts and cannot be counted twice',async()=>{
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST);
+  const app=initAdmin({projectId:'demo-beecup'},'invitations');
+  try{
+    const db=adminStore(app);
+    const auth={verifyIdToken:async uid=>({uid,email_verified:uid!=='unverified',auth_time:1000}),
+      getUser:async uid=>({metadata:{creationTime:new Date(uid==='earlier'?0:Date.now()+60000).toISOString()}}),
+      deleteUser:async()=>{}};
+    const run=(uid,code)=>invite(db,auth,uid,code?'accept':'summary',code);
+    for(const id of ['sender','recipient','earlier','other']) await db.doc('users/'+id).set({points:5,balance:0});
+    assert.equal((await run('unverified')).status,'verify');
+    const {code}=await run('sender');
+    assert.equal((await run('sender')).code,code);
+    assert.equal((await run('sender',code)).status,'invalid');
+    assert.equal((await run('earlier',code)).status,'invalid');
+    await assertFails(getDoc(doc(alice,'inviteCodes/'+code)));
+    const sender=env.authenticatedContext('sender').firestore();
+    await assertFails(setDoc(doc(sender,'users/sender/private/invitations'),{count:90}));
+    const twice=await Promise.all([run('recipient',code),run('recipient',code.toLowerCase())]);
+    assert.deepEqual(twice.map(x=>x.status),['accepted','accepted']);
+    assert.equal((await run('sender')).count,1);
+    assert.equal((await run('recipient',(await run('other')).code)).status,'used');
+    assert.equal((await db.doc('users/sender').get()).data().points,5);
+    assert.equal(await closeAccount(db,auth,'sender',1000000),'deleted');
+    assert.equal((await db.doc('inviteCodes/'+code).get()).exists,false);
+    assert.equal((await run('other',code)).status,'invalid');
+  }finally{await stopAdmin(app);}
+});

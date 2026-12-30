@@ -1,3 +1,4 @@
+import Invitations from '../components/Invitations';
 import {mobileNumber,phoneHelp,requestClosure,confirmation} from '../services/account';
 import EmailStatus from '../components/EmailStatus';
 import StarHistory from '../components/StarHistory';
@@ -92,6 +93,7 @@ const Profile = () => {
                     <button className="rounded-xl bg-[#36571F] text-white px-5 py-3 disabled:opacity-50" disabled={busy || draft?.uid!==uid} onClick={savePhone}>Kaydet</button>
                   </div>
                 </section>}
+                {uid && <Invitations key={uid} uid={uid}/>}
                 {uid && <StarHistory key={uid} uid={uid}/>}
                 {/* Sipariş Geçmişi */}
                 <div className="bg-white p-12 rounded-[2rem] border border-gray-100 text-center mb-8">

@@ -16,6 +16,8 @@ export async function closeAccount(db,auth,token,now=Date.now()){
     const orders=await tx.get(db.collection('orders').where('owner','==',uid));
     const complete=['delivered','cancelled','expired','refunded','stars_returned'];
     if(orders.docs.some(d=>!complete.includes(d.data().state))) return 'orders';
+    const invitation=(await tx.get(db.doc('users/'+uid+'/private/invitations'))).data();
+    if(invitation?.code) tx.delete(db.doc('inviteCodes/'+invitation.code));
     tx.create(lock,{startedAt:new Date(now)});
     return 'closing';
   });
