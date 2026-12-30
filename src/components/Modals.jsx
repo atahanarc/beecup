@@ -1,3 +1,4 @@
+import {verification} from '../services/useVerification';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, Loader2, Briefcase, ArrowRight, FileText, Info, CheckCircle, MessageSquare } from 'lucide-react';
@@ -93,9 +94,15 @@ export const AuthModal = () => {
                 const cred = await createUserWithEmailAndPassword(auth, email, password);
 
                 // İsim bilgisini güncelle
+                const status=verification(cred.user);
+                const sent=status.run('send');
                 await welcome(cred.user,fullName);
                 await updateProfile(cred.user, { displayName: fullName });
 
+                await sent;
+                if(auth.currentUser===cred.user && !status.read().verified) {
+                    window.alert((status.read().message || 'E-postanı doğrula.')+' Hesabım bölümünden durumu kontrol edebilirsin.');
+                }
                 // --- HOŞ GELDİN MAİLİ ---
                 if (CONFIG.emailJs.publicKey) {
                     emailjs.send(

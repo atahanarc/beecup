@@ -1,3 +1,4 @@
+import EmailStatus from '../components/EmailStatus';
 import StarHistory from '../components/StarHistory';
 import React from 'react';
 import {db} from '../firebase';
@@ -69,6 +70,7 @@ const Profile = () => {
                     </div>
                 </div>
                 
+                {uid && auth.currentUser?.uid===uid && <EmailStatus key={uid} account={auth.currentUser}/>}
                 {uid && <StarHistory key={uid} uid={uid}/>}
                 {/* Sipariş Geçmişi */}
                 <div className="bg-white p-12 rounded-[2rem] border border-gray-100 text-center mb-8">
