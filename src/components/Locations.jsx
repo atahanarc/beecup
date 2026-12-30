@@ -270,7 +270,7 @@ const Locations = ({ showFooterPromos = false }) => {
                             </div>
                             <div className="flex-1 text-center md:text-left z-10">
                                 <h3 className="text-xl font-bold text-white mb-2">BeeCup Cebinde!</h3>
-                                <p className="text-gray-300 text-sm mb-4">Sipariş ver, puan topla, sürprizleri kaçırma. Hemen indir!</p>
+                                <p className="text-gray-300 text-sm mb-4">Üye ol, yıldız kazan, sürprizleri kaçırma. Hemen indir!</p>
                                 <a href="/uygulama" className="inline-flex items-center gap-2 bg-[#4F772D] hover:bg-[#3E6024] text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-colors shadow-md">
                                     İncele ve İndir
                                 </a>

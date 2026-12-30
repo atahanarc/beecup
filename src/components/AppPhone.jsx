@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight, MapPin, Recycle, Salad,
+  ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight, MapPin, Star, Salad,
   UserPlus, Wallet, Wifi,
 } from 'lucide-react';
 import { imageError } from '../services/productImage';
@@ -89,8 +89,8 @@ export function PointsCard() {
   return (
     <div className={styles.card} aria-hidden="true">
       <div><b className="font-serif">BeeCup</b><Bee/></div>
-      <strong>Bal Puan</strong>
-      <span>Her siparişte %5</span>
+      <strong>BeeCup Yıldız</strong>
+      <span>Üyeliğe 5 yıldız</span>
     </div>
   );
 }
@@ -100,14 +100,14 @@ function WalletScreen({ openRewards }) {
     <>
       <h2>Cüzdanım</h2>
       <PointsCard/>
-      <p className={styles.earn}>Bal Puan kazan</p>
+      <p className={styles.earn}>Yıldız kazan</p>
       <ul className={styles.stops}>
-        <li><Recycle/>Kavanozunu iade et</li>
-        <li><UserPlus/>Arkadaşını davet et</li>
+        <li><Star/>Yıldızlarını takip et</li>
+        <li><UserPlus/>BeeCup’a katıl</li>
       </ul>
       {openRewards ? (
         <button type="button" className={styles.more} onClick={openRewards}>
-          Bal Puan’ı keşfet <ArrowDown/>
+          Yıldızları keşfet <ArrowDown/>
         </button>
       ) : (
         <Link className={styles.more} to="/uygulama">Uygulamayı keşfet <ArrowUpRight/></Link>

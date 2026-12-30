@@ -25,11 +25,14 @@ for(const name of ['products','locations']) test(name+' is public with verified 
 });
 test('profiles are private, balance and points are protected', async()=>{
   const profile={fullName:'Alice',email:'alice@example.org',phone:'',birthDate:'2000-01-01',createdAt:new Date().toISOString(),
-    allowSms:false,allowEmail:false,points:50,balance:0};
+    allowSms:false,allowEmail:false,points:5,balance:0};
   const d=doc(alice,'users/alice');
   await assertFails(setDoc(d,{...profile,balance:100}));
   await assertFails(setDoc(d,{...profile,role:'owner'}));
+  await assertFails(setDoc(d,{...profile,points:50}));
   await assertSucceeds(setDoc(d,profile));
+  const {birthDate,...web}=profile;
+  await assertSucceeds(setDoc(doc(bob,'users/bob'),{...web,email:'bob@example.org'}));
   await assertSucceeds(updateDoc(d,{phone:'123'}));
   await assertFails(updateDoc(d,{points:100}));
   await assertFails(updateDoc(d,{balance:100}));
@@ -145,3 +148,26 @@ test('private history follows delivery, preserves names and omits payment data',
     await assertFails(getDocs(query(collection(other,'users/alice/orderHistory'),limit(20))));
   }
 }));
+
+import {settleStars} from '../server/stars.js';
+test('welcome plus one first credit and one award per delivered order',async()=>{
+  await assertFails(setDoc(doc(alice,'walletCredits/a'),{owner:'alice',state:'credited'}));
+  await assertFails(setDoc(doc(alice,'users/alice/starAwards/first_topup'),{delta:10}));
+  await env.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore();
+    const profile=db.doc('users/rewards');
+    await profile.set({points:5});
+    const base={owner:'rewards',currency:'TRY',amountCents:50000};
+    for(const id of ['a','b']) await db.doc('walletCredits/'+id).set({...base,state:'credited'});
+    const credit=id=>settleStars(db,'topup',id);
+    assert.deepEqual((await Promise.all([credit('a'),credit('b')])).sort(),[0,10]);
+    assert.equal(await credit('a'),0);
+    const sale=db.doc('orders/multi');
+    await sale.set({...base,state:'paid',items:[{quantity:3}]});
+    await assert.rejects(settleStars(db,'order','multi'),/ineligible/);
+    await sale.update({state:'delivered'});
+    assert.equal(await settleStars(db,'order','multi'),1);
+    assert.equal(await settleStars(db,'order','multi'),0);
+    assert.equal((await profile.get()).data().points,16);
+  });
+});

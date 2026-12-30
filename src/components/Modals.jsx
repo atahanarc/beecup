@@ -14,11 +14,22 @@ import {
     sendPasswordResetEmail,
     setPersistence,
     browserSessionPersistence,
-    GoogleAuthProvider,
+    GoogleAuthProvider, getAdditionalUserInfo,
     signInWithPopup      // <-- GÜNCELLENDİ: Tekrar Popup metoduna geçildi
 } from 'firebase/auth';
-import { addDoc, collection } from 'firebase/firestore';
+import { addDoc, collection, setDoc, doc } from 'firebase/firestore';
 import emailjs from '@emailjs/browser';
+
+async function welcome(user,name) {
+    try {
+        await setDoc(doc(db,'users',user.uid),{
+            fullName:name?.trim() || 'BeeCup Üyesi', email:user.email, phone:'',
+            allowSms:false, allowEmail:false, points:5, balance:0, createdAt:new Date().toISOString()
+        });
+    } catch {
+        window.alert('Hesabın açıldı ancak yıldız kaydın tamamlanamadı. Destekle iletişime geç.');
+    }
+}
 
 // --- 1. AUTH MODAL (GİRİŞ / KAYIT / GOOGLE / ŞİFRE) ---
 export const AuthModal = () => {
@@ -42,7 +53,7 @@ export const AuthModal = () => {
 
             // Popup Metodu: Hem PC hem Mobilde (doğru tetiklenirse) çalışır
             const result = await signInWithPopup(auth, provider);
-            console.log("Google ile giriş yapıldı:", result.user.email);
+            if (getAdditionalUserInfo(result)?.isNewUser) await welcome(result.user,result.user.displayName);
 
             // Başarılı giriş sonrası modalı kapat
             setAuthModalType(null);
@@ -79,6 +90,7 @@ export const AuthModal = () => {
                 const cred = await createUserWithEmailAndPassword(auth, email, password);
 
                 // İsim bilgisini güncelle
+                await welcome(cred.user,fullName);
                 await updateProfile(cred.user, { displayName: fullName });
 
                 // --- HOŞ GELDİN MAİLİ ---

@@ -1,4 +1,6 @@
 import React from 'react';
+import {db} from '../firebase';
+import {onSnapshot,doc} from 'firebase/firestore';
 import { ArrowLeft, Gift, History, Trash2, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext, auth } from '../context/AppContext';
@@ -7,10 +9,20 @@ import { deleteUser } from 'firebase/auth'; // Firebase silme fonksiyonu
 const Profile = () => {
     const { user } = useAppContext();
     const navigate = useNavigate();
+    const [stars,setStars] = React.useState(null);
+    const uid=user?.uid;
+    React.useEffect(()=>{
+        setStars(null);
+        if (!uid) return;
+        return onSnapshot(doc(db,'users',uid),snap=>{
+            const value=snap.data()?.points;
+            setStars(Number.isSafeInteger(value) ? {uid,value} : null);
+        },()=>setStars(null));
+    },[uid]);
 
     // HESAP SİLME FONKSİYONU
     const handleDeleteAccount = async () => {
-        const confirmDelete = window.confirm("Hesabını kalıcı olarak silmek istediğine emin misin? Bu işlem geri alınamaz ve Bal Puanların silinir.");
+        const confirmDelete = window.confirm("Hesabını kalıcı olarak silmek istediğine emin misin? Bu işlem geri alınamaz ve yıldızlarına erişimini kaybedersin.");
         
         if (confirmDelete) {
             try {
@@ -50,8 +62,8 @@ const Profile = () => {
                     <div className="bg-[#132A13] text-white px-6 py-4 rounded-xl shadow-lg flex items-center gap-3">
                         <Gift size={20} className="text-[#ECF39E]"/>
                         <div>
-                            <div className="text-[10px] text-white/60 uppercase font-bold tracking-wider">Bal Puan</div>
-                            <div className="text-xl font-bold">0 BP</div>
+                            <div className="text-[10px] text-white/60 uppercase font-bold tracking-wider">BeeCup Yıldız</div>
+                            <div className="text-xl font-bold">{stars && stars.uid===uid ? stars.value : '—'} ★</div>
                         </div>
                     </div>
                 </div>
@@ -71,7 +83,7 @@ const Profile = () => {
                     <div className="bg-red-50 border border-red-100 p-6 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4">
                         <div className="text-center md:text-left">
                             <p className="font-bold text-red-800">Hesabımı Sil</p>
-                            <p className="text-xs text-red-600 mt-1">Bu işlem geri alınamaz. Tüm verilerin ve puanların silinir.</p>
+                            <p className="text-xs text-red-600 mt-1">Bu işlem geri alınamaz. Yıldızlarına erişimini kaybedersin.</p>
                         </div>
                         <button 
                             onClick={handleDeleteAccount}

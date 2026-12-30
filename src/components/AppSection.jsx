@@ -13,7 +13,7 @@ const AppSection = () => {
             <div className="flex-1 space-y-4 md:space-y-6">
                 <div className="inline-flex items-center gap-2 bg-[#ECF39E] text-[#132A13] px-4 py-2 rounded-full text-xs font-bold uppercase tracking-widest"><Sparkles size={14} /> Mobil Uygulama</div>
                 <h2 className="text-4xl md:text-6xl font-bold font-serif leading-tight">Tazelik <br /><span className="text-[#ECF39E]">Cebinde.</span></h2>
-                <p className="text-gray-300 text-base md:text-lg max-w-lg leading-relaxed">Otomatın önünde misin? QR kodu okut, ödemeni yap ve ürün <strong>hazneye düşsün</strong>. App üzerinden sipariş ver, Bal Puan kazan.</p>
+                <p className="text-gray-300 text-base md:text-lg max-w-lg leading-relaxed">Otomatın önünde misin? QR kodu okut, ödemeni yap ve ürün <strong>hazneye düşsün</strong>. Üye ol, 5 yıldız kazan.</p>
                 <div className="flex flex-col sm:flex-row gap-3 pt-2">
                     <button className="bg-white text-[#132A13] px-6 py-3.5 rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-[#ECF39E] transition-colors whitespace-nowrap shadow-lg">
                         <Smartphone size={22} /> <span>App Store</span>

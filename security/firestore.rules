@@ -32,8 +32,8 @@ service cloud.firestore {
         return d.keys().hasOnly(['fullName','email','phone','birthDate','allowSms','allowEmail','points','balance','createdAt'])
           && d.email is string && d.email.lower() == request.auth.token.email.lower()
           && text(d.fullName,120) && d.phone is string && d.phone.size() <= 32
-          && text(d.birthDate,40) && text(d.createdAt,40)
-          && d.allowSms is bool && d.allowEmail is bool && d.points == 50 && d.balance == 0;
+          && (!('birthDate' in d) || text(d.birthDate,40)) && text(d.createdAt,40)
+          && d.allowSms is bool && d.allowEmail is bool && d.points == 5 && d.balance == 0;
       }
       function profileEdit(d) {
         return d.diff(resource.data).affectedKeys().hasOnly(['fullName','phone','allowSms','allowEmail'])
