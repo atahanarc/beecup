@@ -73,6 +73,18 @@ test('only one simultaneous reservation gets the last unit',()=>checkout('race',
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
   assert.equal(results.find(r=>r.status==='rejected').reason.message,'insufficient_stock');
   assert.equal((await site.get()).data().inventory.race,1);
+  assert.deepEqual((await site.get()).data().reservedStock,[{id:'race',quantity:1,until:1100}]);
+}));
+test('public counts aggregate and release without exposing orders',()=>checkout('pool',async({reserve,transition,site,input,advance})=>{
+  await site.update({inventory:{pool:2}});
+  await reserve('pool1','a',input);
+  await reserve('pool2','b',input);
+  assert.deepEqual((await site.get()).data().reservedStock,[{id:'pool',quantity:2,until:1100}]);
+  await transition('pool1',{type:'cancel',owner:'a'});
+  assert.deepEqual((await site.get()).data().reservedStock,[{id:'pool',quantity:1,until:1100}]);
+  advance();
+  await transition('pool2',{type:'expire'});
+  assert.deepEqual((await site.get()).data().reservedStock,[]);
 }));
 test('quote and retry checks, payment and delivery only once',()=>checkout('deliver',async({reserve,transition,input,site,payment,receipt,advance})=>{
   const item={...input.items[0],unitCents:1};
@@ -85,12 +97,14 @@ test('quote and retry checks, payment and delivery only once',()=>checkout('deli
   await assert.rejects(transition('sale',{...payment,amountCents:10}),/payment_mismatch/);
   assert.equal((await transition('sale',payment)).state,'paid');
   advance();
+  assert.deepEqual((await site.get()).data().reservedStock,[{id:'deliver',quantity:1,until:0}]);
   await assert.rejects(reserve('another','b',input),/insufficient_stock/);
   await assert.rejects(transition('sale',{...receipt,machineId:'other'}),/machine_mismatch/);
   assert.equal((await transition('sale',receipt)).state,'delivered');
   assert.equal((await transition('sale',receipt)).state,'delivered');
   assert.equal((await transition('sale',payment)).state,'delivered');
   assert.equal((await site.get()).data().inventory.deliver,0);
+  assert.deepEqual((await site.get()).data().reservedStock,[]);
 }));
 test('expired holds free stock, late capture needs refund and cannot take new stock',()=>checkout('late',async({reserve,transition,input,payment,advance})=>{
   await reserve('old','a',input);
