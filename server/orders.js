@@ -50,6 +50,22 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
   const ref=(name,id)=>db.doc(name+'/'+key(id));
   const read=async(tx,name,id)=>(await tx.get(ref(name,id))).data();
 
+  function saveHolds(tx,machineId,machine,holds) {
+    tx.set(ref('machineHolds',machineId),{holds});
+    if(!machine) return;
+    // The public location only needs counts grouped by product and release time.
+    const groups=new Map();
+    for(const hold of holds) {
+      const until=hold.paid ? 0 : hold.expiresAt;
+      for(const {id,quantity} of hold.items) {
+        const key=JSON.stringify([id,until]);
+        const count=groups.get(key)?.quantity ?? 0;
+        groups.set(key,{id,until,quantity:count+quantity});
+      }
+    }
+    tx.update(ref('locations',machineId),{reservedStock:[...groups.values()]});
+  }
+
   // Publish only customer-visible fields in the same transaction.
   function publish(tx,order) {
     const {owner,orderId,machineName,items,amountCents,createdAt,expiresAt,state}=order;
@@ -98,7 +114,7 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
       const expiresAt=createdAt+ttlMs;
       const order={...quote,machineName:machine.name || machineId,
         items:items.map((item,n)=>({...item,name:products[n].name.trim()})),orderId,owner,fingerprint,createdAt,expiresAt,state:'reserved'};
-      tx.set(ref('machineHolds',machineId),{holds:[...holds,{orderId,items,expiresAt}]});
+      saveHolds(tx,machineId,machine,[...holds,{orderId,items,expiresAt}]);
       tx.set(ref('orders',orderId),order);
       publish(tx,order);
       return order;
@@ -201,7 +217,7 @@ export function orderService(db,{now=Date.now,ttlMs=300000}={}) {
         default: throw Error('unknown_event');
       }
       if(keep) others.push({orderId,items,paid:true,expiresAt:order.expiresAt});
-      tx.set(ref('machineHolds',machineId),{holds:others});
+      saveHolds(tx,machineId,machine,others);
       const update={state:next,updatedAt:at,...extra};
       tx.update(ref('orders',orderId),update);
       publish(tx,{...order,...update});
