@@ -508,3 +508,11 @@ test('member campaigns enforce verified delivery counts even with leaked codes a
     assert.equal((await run('perks')).membership.name,'Petek');
   }finally{await stopAdmin(app);}
 });
+test('balance history is private, bounded and server-written',async()=>{
+  const mine=env.authenticatedContext('balance').firestore();
+  const entries=d=>collection(d,'users/balance/balanceHistory');
+  await assertSucceeds(getDocs(query(entries(mine),limit(25))));
+  await assertFails(getDocs(entries(mine)));
+  await assertFails(setDoc(doc(entries(mine),'fake'),{delta:400}));
+  for(const d of [bob,guest]) await assertFails(getDocs(query(entries(d),limit(10))));
+});

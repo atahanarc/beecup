@@ -1,3 +1,4 @@
+import DisplayFields from '../components/DisplayFields';
 import Campaigns from '../components/Campaigns';
 import {panelRecord,sameInventory} from '../services/records';
 import { clearCatalogue } from '../services/catalogue';
@@ -500,6 +501,7 @@ const AdminPage = () => {
                                             </div>
                                         </div>
                                     </div>
+                                    <DisplayFields form={formData} set={setFormData}/>
                                     <div className="flex gap-2 items-center p-4 bg-yellow-50 rounded-xl border border-yellow-100 cursor-pointer" onClick={() => setFormData({ ...formData, isPopular: !formData.isPopular })}>
                                         <input type="checkbox" checked={formData.isPopular} onChange={() => { }} className="w-5 h-5 accent-[#4F772D]" />
                                         <label className="text-sm font-bold text-gray-700 cursor-pointer">Popüler Ürün</label>
@@ -556,7 +558,8 @@ const AdminPage = () => {
                                 </div>
                                 <div className="space-y-5">
                                     <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
-                                        <h3 className="text-blue-800 font-bold text-sm mb-3">Harita Koordinatları (Opsiyonel)</h3>
+                                        <DisplayFields location form={formData} set={setFormData}/>
+                                        <h3 className="text-blue-800 font-bold text-sm mb-3">Harita Koordinatları</h3>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div>
                                                 <label className="text-[10px] font-bold text-blue-500 uppercase ml-1">Enlem (Lat)</label>
