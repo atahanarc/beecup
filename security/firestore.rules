@@ -23,12 +23,6 @@ service cloud.firestore {
     match /users/{uid}/starHistory/{entry} {
       allow get: if self(uid);
       allow list: if self(uid) && request.query.limit <= 25;
-      allow create: if self(uid) && entry == 'welcome'
-        && !exists(/databases/$(database)/documents/users/$(uid))
-        && getAfter(/databases/$(database)/documents/users/$(uid)).data.points == 5
-        && request.resource.data.keys().hasOnly(['kind','delta','createdAt'])
-        && request.resource.data.kind == 'welcome' && request.resource.data.delta == 5
-        && request.resource.data.createdAt == request.time;
     }
     match /users/{uid}/balanceHistory/{entry} {
       allow get: if self(uid);
@@ -48,7 +42,7 @@ service cloud.firestore {
           && d.email is string && d.email.lower() == request.auth.token.email.lower()
           && text(d.fullName,120) && mobile(d.phone)
           && (!('birthDate' in d) || text(d.birthDate,40)) && text(d.createdAt,40)
-          && d.allowSms is bool && d.allowEmail is bool && d.points == 5 && d.balance == 0;
+          && d.allowSms is bool && d.allowEmail is bool && d.points == 0 && d.balance == 0;
       }
       function profileEdit(d) {
         return d.diff(resource.data).affectedKeys().hasOnly(['fullName','phone','allowSms','allowEmail'])

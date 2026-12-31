@@ -66,6 +66,7 @@ export async function promo(db,auth,token,input,clock=Date.now){
     const throttle=profile.collection('private').doc('promoAttempts');
     const [member,closing,attempts]=await tx.getAll(profile,db.doc('accountClosures/'+user.uid),throttle);
     if(!member.exists || closing.exists)return {status:'session'};
+    if(member.data().smsRewardsVerified!==true)return {status:'sms_required'};
     const previous=attempts.data();
     const window=previous && now<previous.until?previous:{until:now+60000,count:0};
     if(window.count>=6)return {status:'slow'};

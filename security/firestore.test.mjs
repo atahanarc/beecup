@@ -25,12 +25,15 @@ for(const name of ['products','locations']) test(name+' is public with verified 
 });
 test('profiles are private, balance and points are protected', async()=>{
   const profile={fullName:'Alice',email:'alice@example.org',phone:'',birthDate:'2000-01-01',createdAt:new Date().toISOString(),
-    allowSms:false,allowEmail:false,points:5,balance:0};
+    allowSms:false,allowEmail:false,points:0,balance:0};
   const d=doc(alice,'users/alice');
   await assertFails(setDoc(d,{...profile,balance:100}));
   await assertFails(setDoc(d,{...profile,role:'owner'}));
   await assertFails(setDoc(d,{...profile,points:50}));
+  await assertFails(setDoc(d,{...profile,points:5}));
+  await assertFails(setDoc(d,{...profile,smsRewardsVerified:true}));
   await assertSucceeds(setDoc(d,profile));
+  await assertFails(updateDoc(d,{smsRewardsVerified:true}));
   const {birthDate,...web}=profile;
   await assertSucceeds(setDoc(doc(bob,'users/bob'),{...web,email:'bob@example.org'}));
   await assertFails(updateDoc(d,{phone:'123'}));
@@ -171,7 +174,7 @@ test('welcome plus one first credit and one award per delivered order',async()=>
   await env.withSecurityRulesDisabled(async context=>{
     const db=context.firestore();
     const profile=db.doc('users/rewards');
-    await profile.set({points:5});
+    await profile.set({smsRewardsVerified:true,points:5});
     const base={owner:'rewards',currency:'TRY',amountCents:50000};
     for(const id of ['a','b']) await db.doc('walletCredits/'+id).set({...base,state:'credited'});
     const credit=id=>settleStars(db,'topup',id);
@@ -192,11 +195,11 @@ test('minimum TRY 400 on every topup, one bonus, no double credit',async()=>{
   await env.withSecurityRulesDisabled(async context=>{
     const db=context.firestore();
     const profile=db.doc('users/wallet');
-    await profile.set({balance:0,points:5});
+    await profile.set({balance:0,smsRewardsVerified:true,points:5});
     const pay=(paymentId,amountCents)=>creditWallet(db,{paymentId,amountCents,owner:'wallet',currency:'TRY'});
     await assert.rejects(pay('tiny',39999),/minimum/);
     await Promise.all([pay('first400',40000),pay('first400',40000)]);
-    assert.deepEqual((await profile.get()).data(),{points:15,balance:400});
+    assert.deepEqual((await profile.get()).data(),{smsRewardsVerified:true,points:15,balance:400});
     await assert.rejects(pay('tiny2',39999),/minimum/);
     await assert.rejects(pay('first400',60000),/reused/);
     await pay('again',40001);
@@ -204,7 +207,7 @@ test('minimum TRY 400 on every topup, one bonus, no double credit',async()=>{
     assert.equal(entries.length,1);
     assert.deepEqual(Object.keys(entries[0].data()).sort(),['createdAt','delta','kind']);
     assert.equal(entries[0].data().delta,10);
-    assert.deepEqual((await profile.get()).data(),{points:15,balance:800.01});
+    assert.deepEqual((await profile.get()).data(),{smsRewardsVerified:true,points:15,balance:800.01});
   });
 });
 test('any price, one unit, no duplicate spending or bonus on reward',()=>checkout('luxury',async({reserve,transition,input,site,payment})=>{
@@ -251,7 +254,7 @@ test('no debit for cancellation, uncertain vend waits, confirmed failure restore
 }));
 
 import {writeBatch,serverTimestamp} from 'firebase/firestore';
-test('history is private and signup can record only the initial five stars once',async()=>{
+test('history is private and signup cannot grant stars',async()=>{
   const customer=env.authenticatedContext('welcome',{email:'welcome@example.org'}).firestore();
   const path='users/welcome/starHistory/welcome';
   const entry=doc(customer,path);
@@ -265,7 +268,8 @@ test('history is private and signup can record only the initial five stars once'
     return batch.commit();
   };
   await assertFails(signup(15));
-  await assertSucceeds(signup(5));
+  await assertFails(signup(5));
+  await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),path),welcome));
   await assertFails(setDoc(entry,welcome));
   await assertFails(deleteDoc(entry));
   await assertFails(setDoc(doc(customer,'users/welcome/starHistory/return_fake'),{...welcome,delta:15}));
@@ -279,7 +283,7 @@ test('history is private and signup can record only the initial five stars once'
 test('confirmed paid delivery credits exactly once even across settlement retries',()=>checkout('ledger',async({reserve,input,site,transition,payment,receipt})=>{
   const db=site.firestore;
   const profile=db.doc('users/ledger');
-  await profile.set({points:5});
+  await profile.set({smsRewardsVerified:true,points:5});
   await reserve('receipt','ledger',input);
   await transition('receipt',payment);
   assert.equal((await profile.get()).data().points,5);
@@ -299,7 +303,7 @@ test('missing profile does not block delivery and retries clear the pending flag
   const delivered=await transition('pending',receipt);
   assert.equal(delivered.state,'delivered');
   assert.equal(delivered.starAwardPending,true);
-  await db.doc('users/repair').set({points:5});
+  await db.doc('users/repair').set({smsRewardsVerified:true,points:5});
   assert.equal(await settleStars(db,'order','pending'),1);
   assert.equal((await db.doc('orders/pending').get()).data().starAwardPending,false);
   assert.equal(await settleStars(db,'order','pending'),0);
@@ -331,7 +335,7 @@ test('closure protects balance, unresolved orders, stale sessions and cleans pro
     assert.equal((await profile.get()).exists,false);
     assert.equal((await order.get()).exists,true);
     const client=env.authenticatedContext('closing',{email:'closing@example.org'}).firestore();
-    await assertFails(setDoc(doc(client,'users/closing'),{email:'closing@example.org',phone:'',points:5,balance:0,fullName:'Name',allowSms:false,allowEmail:false,createdAt:'today'}));
+    await assertFails(setDoc(doc(client,'users/closing'),{email:'closing@example.org',phone:'',points:0,balance:0,fullName:'Name',allowSms:false,allowEmail:false,createdAt:'today'}));
     await assert.rejects(creditWallet(db,{owner:'closing',currency:'TRY',paymentId:'new',amountCents:40000}),/closing/);
     auth.deleteUser=async uid=>assert.equal(uid,'closing');
     assert.equal(await run(),'deleted');
@@ -348,7 +352,7 @@ test('private invitations require verified new accounts and cannot be counted tw
       getUser:async uid=>({metadata:{creationTime:new Date(uid==='earlier'?0:Date.now()+60000).toISOString()}}),
       deleteUser:async()=>{}};
     const run=(uid,code)=>invite(db,auth,uid,code?'accept':'summary',code);
-    for(const id of ['sender','recipient','earlier','other']) await db.doc('users/'+id).set({points:5,balance:0});
+    for(const id of ['sender','recipient','earlier','other']) await db.doc('users/'+id).set({smsRewardsVerified:true,points:5,balance:0});
     assert.equal((await run('unverified')).status,'verify');
     const {code}=await run('sender');
     assert.equal((await run('sender')).code,code);
@@ -358,6 +362,9 @@ test('private invitations require verified new accounts and cannot be counted tw
     const sender=env.authenticatedContext('sender').firestore();
     await assertFails(setDoc(doc(sender,'users/sender/private/invitations'),{count:90}));
     const recipient=db.doc('users/recipient');
+    await recipient.update({smsRewardsVerified:false});
+    assert.equal((await run('recipient',code)).status,'sms_required');
+    await recipient.update({smsRewardsVerified:true});
     await recipient.update({points:-1});
     await assert.rejects(run('recipient',code),/invalid_points/);
     assert.equal((await run('sender')).count,0);
@@ -369,7 +376,7 @@ test('private invitations require verified new accounts and cannot be counted tw
     assert.equal((await run('recipient',(await run('other')).code)).status,'used');
     for(const [id,kind] of [['sender','inviteSent'],['recipient','inviteJoined']]){
       const profile=db.doc('users/'+id);
-      assert.deepEqual((await profile.get()).data(),{points:10,balance:0});
+      assert.deepEqual((await profile.get()).data(),{smsRewardsVerified:true,points:10,balance:0});
       for(const name of ['starHistory','starAwards']){
         const records=await profile.collection(name).get();
         assert.equal(records.size,1);
@@ -395,7 +402,7 @@ test('promo authorization, dates, duplicate requests, pause and competing claims
     const auth={verifyIdToken:async uid=>({uid,email_verified:uid!=='guest',email:uid==='staff'?'info@beecupco.com':'test@example.org'})};
     const code='TEST-ABC';
     const run=async(uid,action='redeem',data={},time=100)=> (await promo(db,auth,uid,{code,action,...data},()=>time)).status;
-    for(const id of ['p1','p2','p3'])await db.doc('users/'+id).set({points:5});
+    for(const id of ['p1','p2','p3'])await db.doc('users/'+id).set({smsRewardsVerified:true,points:5});
     const cfg={start:100,end:200,stars:5,limit:2};
     assert.equal(await run('p1','create',cfg),'denied');
     assert.equal(await run('p1','list'),'denied');
@@ -430,7 +437,7 @@ test('birthday settings, Istanbul midnight, leap day, immutable date, concurrent
     const db=adminStore(app),profile=db.doc('users/celebrate');
     const auth={verifyIdToken:async uid=>({uid,email_verified:true,email:uid==='staff'?'info@beecupco.com':'member@example.org'})};
     const run=(action,data={},time='2027-02-27T21:00:00Z',uid='celebrate')=>promo(db,auth,uid,{action,...data},()=>Date.parse(time));
-    await profile.set({points:5,birthDate:'2026-12-01T09:30:05.000Z'});
+    await profile.set({smsRewardsVerified:true,points:5,birthDate:'2026-12-01T09:30:05.000Z'});
     const cfg={enabled:true,stars:3};
     assert.equal((await run('birthday')).status,'unavailable');
     assert.equal((await run('birthdaySettings',cfg)).status,'denied');
@@ -461,7 +468,7 @@ test('mobile offers require owner opt-in and hide private, paused, expired, exha
     const db=adminStore(app);
     const auth={verifyIdToken:async uid=>({uid,email_verified:uid!=='guest',email:uid==='staff'?'info@beecupco.com':'member@example.org'})};
     const run=(uid,action,data={},time=101)=>promo(db,auth,uid,{code:'MOBILE',action,...data},()=>time);
-    for(const id of ['buyer','second','third'])await db.doc('users/'+id).set({points:5});
+    for(const id of ['buyer','second','third'])await db.doc('users/'+id).set({smsRewardsVerified:true,points:5});
     const cfg={start:100,end:200,stars:2,limit:2};
     for(const code of ['MOBILE','SECRET']){
       await run('staff','create',{...cfg,code});
@@ -489,7 +496,7 @@ test('member campaigns enforce verified delivery counts even with leaked codes a
   const app=initAdmin({projectId:'demo-beecup'},'tiers');
   try{
     const db=adminStore(app),member=db.doc('users/flower');
-    await member.set({points:500});
+    await member.set({smsRewardsVerified:true,points:500});
     const auth={verifyIdToken:async uid=>({uid,email_verified:true,email:uid==='staff'?'info@beecupco.com':'test@example.org'})};
     const run=(action,extra={},uid='flower')=>promo(db,auth,uid,{action,code:'FLOWER',...extra},()=>100);
     const cfg={stars:1,start:1,end:200,limit:5,minimum:5};
@@ -515,4 +522,19 @@ test('balance history is private, bounded and server-written',async()=>{
   await assertFails(getDocs(entries(mine)));
   await assertFails(setDoc(doc(entries(mine),'fake'),{delta:400}));
   for(const d of [bob,guest]) await assertFails(getDocs(query(entries(d),limit(10))));
+});
+
+test('unverified member keeps credit but receives no stars even with marketing consent',async()=>{
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const db=ctx.firestore(), profile=db.doc('users/nosms');
+    await profile.set({points:0,balance:0,phone:'+905321234567',allowSms:true});
+    const payment={owner:'nosms',currency:'TRY',amountCents:40000};
+    await creditWallet(db,{...payment,paymentId:'nosms'});
+    await db.doc('orders/nosms').set({...payment,state:'delivered'});
+    for(const kind of ['order','topup'])assert.equal(await settleStars(db,kind,'nosms'),0);
+    const data=(await profile.get()).data();
+    assert.equal(data.points,0);
+    assert.equal(data.balance,400);
+    assert.equal((await profile.collection('starHistory').get()).size,0);
+  });
 });

@@ -21,6 +21,7 @@ const app = initializeApp(firebaseConfig);
 // --- KRİTİK NOKTA BURASI ---
 // auth ve db'yi dışarı aktarıyoruz ki diğer dosyalar kullanabilsin.
 export const auth = getAuth(app);
+auth.languageCode = "tr";
 export const db = getFirestore(app);
 export const storage = getStorage(app);
 

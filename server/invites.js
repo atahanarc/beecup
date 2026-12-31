@@ -43,6 +43,7 @@ export async function invite(db,auth,token,action,input){
       return {status:'invalid'};
     const [sender,blocked,inviter]=await tx.getAll(state(source.uid),closing(source.uid),db.doc('users/'+source.uid));
     if(!inviter.exists || blocked.exists || sender.data()?.code!==code) return {status:'invalid'};
+    if(profile.data().smsRewardsVerified!==true || inviter.data().smsRewardsVerified!==true)return {status:'sms_required'};
     const acceptedAt=new Date();
     addBonus(tx,inviter,'inviteSent',acceptedAt);
     addBonus(tx,profile,'inviteJoined',acceptedAt);

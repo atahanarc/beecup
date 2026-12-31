@@ -42,6 +42,7 @@ export async function perks(db,uid,input,clock){
     }
     let state=!active?'off':prior.exists?'claimed':!date?'missing':anniversary(date,year)===today?'ready':'waiting';
     if(input.action==='birthday'){
+      if(member.data().smsRewardsVerified!==true)return {status:'sms_required'};
       if(state!=='ready')return {status:prior.exists?'claimed':'unavailable'};
       if(!Number.isSafeInteger(points) || points<0 || !Number.isSafeInteger(points+stars))throw Error('points');
       tx.update(profile,{points:points+stars});

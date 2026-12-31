@@ -90,7 +90,7 @@ export function PointsCard() {
     <div className={styles.card} aria-hidden="true">
       <div><b className="font-serif">BeeCup</b><Bee/></div>
       <strong>BeeCup Yıldız</strong>
-      <span>Üyeliğe 5 yıldız</span>
+      <span>İlk SMS doğrulamasına 5 yıldız</span>
     </div>
   );
 }

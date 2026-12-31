@@ -9,7 +9,9 @@ export function movement(tx,profile,id,kind,delta,at) {
 export async function awardDelivery(tx,profile,id,at) {
   const award=profile.collection('starAwards').doc('order_'+id);
   if ((await tx.get(award)).exists) return 0;
-  const points=(await tx.get(profile)).data()?.points;
+  const member=(await tx.get(profile)).data();
+  if(member && member.smsRewardsVerified!==true) return 0;
+  const points=member?.points;
   if (!Number.isSafeInteger(points) || points<0 || !Number.isSafeInteger(points+1)) return null;
   tx.set(award,{kind:'order',sourceId:id,delta:1,createdAt:at});
   movement(tx,profile,award.id,'order',1,at);
@@ -41,7 +43,9 @@ export function settleStars(db,kind,id) {
     }
     const award=profile.collection('starAwards').doc('first_topup');
     if ((await tx.get(award)).exists) return 0;
-    const points=(await tx.get(profile)).data()?.points;
+    const member=(await tx.get(profile)).data();
+  if(member && member.smsRewardsVerified!==true) return 0;
+  const points=member?.points;
     const delta=10;
     if (!Number.isSafeInteger(points) || points<0 || !Number.isSafeInteger(points+delta)) {
       throw Error('invalid_profile');
@@ -83,7 +87,7 @@ export async function creditWallet(db,{paymentId,owner,currency,amountCents}) {
     }
     if((await tx.get(reference)).exists) throw Error('payment_reused');
     const profile=(await tx.get(user)).data();
-    const delta=(await tx.get(bonus)).exists ? 0 : 10;
+    const delta=profile?.smsRewardsVerified===true && !(await tx.get(bonus)).exists ? 10 : 0;
     const before=Math.round(profile?.balance*100);
     if(!Number.isSafeInteger(before) || before<0 || before/100!==profile?.balance ||
        !Number.isSafeInteger(before+amountCents) || !Number.isSafeInteger(profile?.points) ||

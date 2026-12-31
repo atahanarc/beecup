@@ -18,20 +18,18 @@ import {
     GoogleAuthProvider, getAdditionalUserInfo,
     signInWithPopup      // <-- GÜNCELLENDİ: Tekrar Popup metoduna geçildi
 } from 'firebase/auth';
-import { addDoc, collection, writeBatch, serverTimestamp, doc } from 'firebase/firestore';
+import { addDoc, collection, setDoc, doc } from 'firebase/firestore';
 import emailjs from '@emailjs/browser';
 
 async function welcome(user,name) {
     try {
-        const batch=writeBatch(db);
-        batch.set(doc(db,'users',user.uid,'starHistory','welcome'),{kind:'welcome',delta:5,createdAt:serverTimestamp()});
-        batch.set(doc(db,'users',user.uid),{
+        await setDoc(doc(db,'users',user.uid),{
             fullName:name?.trim() || 'BeeCup Üyesi', email:user.email, phone:'',
-            allowSms:false, allowEmail:false, points:5, balance:0, createdAt:new Date().toISOString()
+            allowSms:false, allowEmail:false, points:0, balance:0, createdAt:new Date().toISOString()
         });
-        await batch.commit();
+
     } catch {
-        window.alert('Hesabın açıldı ancak yıldız kaydın tamamlanamadı. Destekle iletişime geç.');
+        window.alert('Hesabın açıldı ancak profil kaydın tamamlanamadı. Destekle iletişime geç.');
     }
 }
 
