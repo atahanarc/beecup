@@ -5,6 +5,56 @@ import { Link } from 'react-router-dom';
 import { X, ChevronDown, MapPin, Flame, Dumbbell } from 'lucide-react';
 import { productImage, imageError } from '../services/productImage';
 
+// Extend the studio backdrop without stretching the product or cropping wide photos.
+function ProductPhoto({src, name}) {
+  const backdrop = useRef(null);
+  const photo = useRef(null);
+  useEffect(() => {
+    const image = photo.current;
+    const canvas = backdrop.current;
+    function paint() {
+      const {naturalWidth: w, naturalHeight: h, clientWidth: width, clientHeight: height} = image;
+      if (!w || !h || !width || !height) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const scale = Math.min(width / w, height / h);
+      const x = (width - w * scale) / 2;
+      const y = (height - h * scale) / 2;
+      // Feather only the two edges where the photo meets the extended backdrop.
+      const gap = Math.max(x, y);
+      const mask = gap < 1 ? "none" : `linear-gradient(to ${x > y ? "right" : "bottom"}, transparent ${gap}px, black ${gap + 10}px, black calc(100% - ${gap + 10}px), transparent calc(100% - ${gap}px))`;
+      image.style.webkitMaskImage = mask;
+      image.style.maskImage = mask;
+      // Only the exposed margins need this low-resolution background.
+      canvas.width = Math.ceil(width / 3);
+      canvas.height = Math.ceil(height / 3);
+      ctx.scale(canvas.width / width, canvas.height / height);
+      ctx.drawImage(image, x, y, width - 2*x, height - 2*y);
+      if (x > 0) {
+        ctx.drawImage(image, 0, 0, 1, h, 0, 0, x + 1, height);
+        ctx.drawImage(image, w-1, 0, 1, h, width-x-1, 0, x + 1, height);
+      }
+      if (y > 0) {
+        ctx.drawImage(image, 0, 0, w, 1, 0, 0, width, y + 1);
+        ctx.drawImage(image, 0, h-1, w, 1, 0, height-y-1, width, y + 1);
+      }
+    }
+    const observer = new ResizeObserver(paint);
+    observer.observe(image);
+    image.addEventListener('load', paint);
+    if (image.complete) paint();
+    return () => {
+      observer.disconnect();
+      image.removeEventListener('load', paint);
+    };
+  }, []);
+  return <div className="relative overflow-hidden h-[clamp(220px,39dvh,390px)] md:h-auto md:min-h-[420px] md:flex-1">
+    <canvas ref={backdrop} aria-hidden="true" className="absolute inset-0 w-full h-full blur-[3px] scale-[1.02]"/>
+    <img ref={photo} src={src} alt={name} onError={imageError}
+      className="absolute inset-0 w-full h-full object-contain"/>
+  </div>;
+}
+
 function Panel({ title, children, open }) {
   return <details className="bc-info border-t border-stone-200" open={open}>
     <summary className="flex cursor-pointer justify-between items-center py-4 font-bold">{title}<ChevronDown size={18}/></summary>
@@ -55,10 +105,9 @@ export default function ProductDetailModal({product, onClose, inBeeBul = false})
       onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===ref.current)onClose();}}>
       <div className="relative grid md:grid-cols-2 bg-white">
         <button className="absolute top-3 right-3 p-3 z-10 rounded-full bg-white shadow-sm" aria-label="Kapat" onClick={onClose}><X size={20}/></button>
-        <div className="flex flex-col items-center justify-center bg-[#f7f9f4] py-4 md:py-8">
-          <img src={plated ? plate : pack} alt={product.name} onError={imageError}
-            className="w-full h-[27dvh] md:h-[340px] object-contain mix-blend-multiply"/>
-          {plate !== pack && <div className="inline-flex rounded-full bg-white p-1 shadow-sm mt-3">
+        <div className="flex flex-col min-w-0 bg-white md:bg-[#f7f9f4]">
+          <ProductPhoto key={plated ? plate : pack} src={plated ? plate : pack} name={product.name}/>
+          {plate !== pack && <div className="inline-flex self-center rounded-full bg-[#eef3eb] p-1 mt-4 md:mb-4">
             {['Paket','Tabak'].map((item,i)=><button key={item} aria-pressed={plated===Boolean(i)}
               onClick={()=>setPlated(Boolean(i))} className="py-2 px-5 rounded-full text-sm font-bold aria-pressed:bg-[#183521] aria-pressed:text-white">{item}</button>)}
           </div>}
